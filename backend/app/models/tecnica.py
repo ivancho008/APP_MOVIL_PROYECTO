@@ -19,5 +19,5 @@ class Tecnica(db.Model):
             'nombre': self.nombre,
             'descripcion': self.descripcion,
             'duracion_estimada': self.duracion_estimada,
-            'categoria': self.categoria
+            'categoria': self.categoria   
         }

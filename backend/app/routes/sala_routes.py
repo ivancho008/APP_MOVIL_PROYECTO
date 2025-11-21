@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from app.models import db, Sala, UsuarioSala, Usuario
+from app.models import db, Sala, UsuarioSala, Usuario, MensajeSala
 import secrets
 import string
 
@@ -297,6 +297,75 @@ def salir_sala(sala_id):
         
         return jsonify({'message': 'Has salido de la sala exitosamente'}), 200
         
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+
+@sala_bp.route('/<string:sala_id>/mensajes', methods=['GET'])
+@jwt_required()
+def get_mensajes_sala(sala_id):
+    try:
+        usuario_id = get_jwt_identity()
+
+        sala = Sala.query.get(sala_id)
+        if not sala:
+            return jsonify({'error': 'Sala no encontrada'}), 404
+
+        # Si la sala es privada, verificar que el usuario sea miembro activo
+        if sala.es_privada:
+            miembro = UsuarioSala.query.filter_by(id_sala=sala_id, id_usuario=usuario_id, activo=True).first()
+            if not miembro:
+                return jsonify({'error': 'No tienes acceso a los mensajes de esta sala'}), 403
+
+        mensajes = MensajeSala.query.filter_by(id_sala=sala_id).order_by(MensajeSala.fecha_creacion.asc()).all()
+
+        result = []
+        for m in mensajes:
+            autor = Usuario.query.get(m.autor_id)
+            md = m.to_dict()
+            md['autor_nombre'] = getattr(autor, 'username', None) or getattr(autor, 'correo', None) or None
+            result.append(md)
+
+        return jsonify(result), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@sala_bp.route('/<string:sala_id>/mensajes', methods=['POST'])
+@jwt_required()
+def post_mensaje_sala(sala_id):
+    try:
+        usuario_id = get_jwt_identity()
+        data = request.get_json() or {}
+
+        sala = Sala.query.get(sala_id)
+        if not sala:
+            return jsonify({'error': 'Sala no encontrada'}), 404
+
+        # Solo miembros activos pueden enviar mensajes en salas privadas
+        if sala.es_privada:
+            miembro = UsuarioSala.query.filter_by(id_sala=sala_id, id_usuario=usuario_id, activo=True).first()
+            if not miembro:
+                return jsonify({'error': 'No tienes permisos para enviar mensajes en esta sala'}), 403
+
+        contenido = (data.get('contenido') or '').strip()
+        if not contenido:
+            return jsonify({'error': 'El contenido del mensaje es requerido'}), 400
+
+        nuevo = MensajeSala(
+            id_sala=sala_id,
+            autor_id=usuario_id,
+            contenido=contenido
+        )
+        db.session.add(nuevo)
+        db.session.commit()
+
+        autor = Usuario.query.get(nuevo.autor_id)
+        md = nuevo.to_dict()
+        md['autor_nombre'] = getattr(autor, 'username', None) or getattr(autor, 'correo', None) or None
+
+        return jsonify(md), 201
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500

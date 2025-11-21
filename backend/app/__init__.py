@@ -1,5 +1,11 @@
 from flask import Flask
 from flask_cors import CORS
+from dotenv import load_dotenv
+
+# Load environment variables from backend/.env when the app starts.
+# This ensures keys like GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are available
+# even if the process wasn't started with those env vars exported.
+load_dotenv()
 from flask_jwt_extended import JWTManager
 from flask_migrate import Migrate
 
@@ -15,6 +21,8 @@ from .routes.sesion_routes import sesion_bp
 from .routes.tecnica_routes import tecnica_bp
 from .routes.recompensa_routes import recompensa_bp
 from .routes.progreso_routes import progreso_bp
+from .routes.dashboard_routes import dashboard_bp
+from .routes.estadisticas_routes import estadisticas_bp
 
 # Controllers
 from .controllers.pomodoro_controller import pomodoro_controller
@@ -48,6 +56,9 @@ def create_app(config_name='development'):
     app.register_blueprint(tecnica_bp, url_prefix='/api/tecnicas')
     app.register_blueprint(recompensa_bp, url_prefix='/api/recompensas')
     app.register_blueprint(progreso_bp, url_prefix='/api/progreso')
+    app.register_blueprint(dashboard_bp, url_prefix='/api/dashboard')
+    # compat route expected by some frontend code
+    app.register_blueprint(estadisticas_bp, url_prefix='/api')
 
     app.register_blueprint(pomodoro_controller, url_prefix='/api/productividad')
     app.register_blueprint(meditacion_controller, url_prefix='/api/bienestar')

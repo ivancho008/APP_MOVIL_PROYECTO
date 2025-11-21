@@ -28,10 +28,19 @@ export function getUsuario() {
   }
 }
 
+// Devuelve el nombre para mostrar de un objeto usuario.
+export function getDisplayName(user) {
+  if (!user) return null;
+  return (
+    user.nombre_completo || user.nombre || user.full_name || user.name || user.Username || user.username || user.displayName || user.correo || user.email || null
+  );
+}
+
 // Elimina el token y los datos del usuario del localStorage para cerrar sesión
 export function logout() {
   localStorage.removeItem('synapse_token');
   localStorage.removeItem('synapse_usuario');
   delete api.defaults.headers.common['Authorization'];
-  window.location.href = '/';
+  // No recargar la página aquí: el caller debe actualizar el estado de la UI.
+  return true;
 }

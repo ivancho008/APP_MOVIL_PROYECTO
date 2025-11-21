@@ -7,6 +7,9 @@ export default {
     logout: '/auth/logout',
     me: '/auth/me',
     changePassword: '/auth/change-password',
+    requestPasswordReset: '/auth/request-password-reset',
+    resetPassword: '/auth/reset-password',
+    verifyResetCode: '/auth/verify-reset-code',
     
     // Usuarios
     usuarios: '/usuarios',
@@ -38,8 +41,8 @@ export default {
     pomodoroFinalizar: '/productividad/pomodoro/finalizar',
     pomodoroEstado: '/productividad/pomodoro/estado',
     
-  // Estadísticas
-  estadisticas: '/sesiones/estadisticas'
+    // Estadísticas
+    estadisticas: '/estadisticas'
   },
   tokenField: 'access_token',
   usuarioField: 'usuario'

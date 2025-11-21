@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import api from '../services/api';
 import cfg from '../services/config';
 import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { saveToken, saveUsuario } from '../services/auth';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 
 // === VALIDACIONES IDÉNTICAS AL BACKEND ===
 const EMAIL_REGEX = /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/;
@@ -36,6 +38,7 @@ const getErrorMessage = (key, t) => {
 
 export default function Register({ onSuccess, onSwitchMode }) {
   const { t } = useTranslation();
+  const nav = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,7 +49,8 @@ export default function Register({ onSuccess, onSwitchMode }) {
   const [show2, setShow2] = useState(false);
 
   const validName = name.trim().length >= 2;
-  const validEmail = validateEmail(email);
+  const emailNormalized = email.trim().toLowerCase();
+  const validEmail = validateEmail(emailNormalized);
   const passwordErrorKey = validatePassword(password);
   const validPassword = !passwordErrorKey;
   const passwordsMatch = password === password2 && password2.length > 0;
@@ -61,8 +65,9 @@ export default function Register({ onSuccess, onSwitchMode }) {
     if (!passwordsMatch) return setErr(getErrorMessage('err_password_mismatch', t));
 
     try {
-      await api.post(cfg.paths.register, { username: name, correo: email, password });
-      if (onSuccess) onSuccess('register');
+      // ensure correo is lowercase when sent to backend
+      await api.post(cfg.paths.register, { username: name, correo: emailNormalized, password });
+      if (onSuccess) onSuccess('Regístrate');
     } catch (error) {
       console.error(error);
       const msg = error.response?.data?.error || error.message || t('err_generic', 'Error al registrar');
@@ -73,10 +78,41 @@ export default function Register({ onSuccess, onSwitchMode }) {
   return (
     <div>
       <div style={{ textAlign: 'center', marginBottom: 24 }}>
-        <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>{t('register')}</h2>
+        <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>{t('Regístrate')}</h2>
       </div>
 
-      <button className="google-btn" type="button" style={{ marginBottom: 12 }}>
+      <button className="google-btn" type="button" style={{ marginBottom: 12 }} onClick={() => {
+        try {
+          const popup = window.open(`${cfg.apiBase}/auth/google`, 'google_oauth', 'width=600,height=700');
+          if (!popup) return setErr(t('err_popup_blocked', 'El navegador bloqueó el popup. Permite popups y vuelve a intentarlo'));
+          const onMessage = (ev) => {
+            try {
+              const d = ev.data;
+              if (!d || d.type !== 'oauth' || d.provider !== 'google') return;
+              if (d.token) {
+                saveToken(d.token);
+                if (d.usuario) saveUsuario(d.usuario);
+                window.removeEventListener('message', onMessage);
+                try { popup.close(); } catch (e) {}
+                // Notificar al contenedor (App.jsx) que la autenticación fue exitosa
+                try {
+                  if (onSuccess) onSuccess('google');
+                } catch (e) { /* ignore */ }
+                // Asegurar redirección al dashboard/landing
+                try { nav('/bienvenida'); } catch (e) { /* ignore */ }
+              } else if (d.error) {
+                setErr(d.error);
+                window.removeEventListener('message', onMessage);
+                try { popup.close(); } catch (e) {}
+              }
+            } catch (e) { console.error('oauth message handling failed', e); }
+          };
+          window.addEventListener('message', onMessage, false);
+        } catch (e) {
+          console.error('Google auth open failed', e);
+          setErr('No se pudo iniciar el login con Google');
+        }
+      }}>
         <span className="google-icon"><img src="/static/IMG/google.svg" alt={t('google_alt', 'Google')} /></span>
         <span>{t('continue_with_google', 'Continuar con Google')}</span>
       </button>
@@ -91,10 +127,20 @@ export default function Register({ onSuccess, onSwitchMode }) {
         </div>
         {!validName && touched.name && <div style={{ color: '#f43f5e', fontSize: 12, marginTop: 6 }}>{getErrorMessage('err_name_length', t)}</div>}
 
-        {/* Email */}
+        {/* Email (force lowercase) */}
         <div className="input-wrap" onFocus={() => setTouched(t => ({ ...t, email: true }))}>
           <span className="input-icon"><Mail size={18} /></span>
-          <input className="auth-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('email_placeholder', 'Correo electrónico')} />
+          <input
+            className="auth-input"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value.toLowerCase())}
+            onBlur={() => setEmail(email.trim().toLowerCase())}
+            onPaste={(e) => e.preventDefault()}
+            placeholder={t('email_placeholder', 'Correo electrónico')}
+            autoCapitalize="none"
+            autoComplete="email"
+          />
         </div>
         {!validEmail && touched.email && <div style={{ color: '#f43f5e', fontSize: 12, marginTop: 6 }}>{getErrorMessage('err_invalid_email', t)}</div>}
 
@@ -110,6 +156,7 @@ export default function Register({ onSuccess, onSwitchMode }) {
             onPaste={(e) => e.preventDefault()}
             onCopy={(e) => e.preventDefault()}
             onCut={(e) => e.preventDefault()}
+            onContextMenu={(e) => e.preventDefault()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => e.preventDefault()}
             autoComplete="new-password"
@@ -134,6 +181,7 @@ export default function Register({ onSuccess, onSwitchMode }) {
             onPaste={(e) => e.preventDefault()}
             onCopy={(e) => e.preventDefault()}
             onCut={(e) => e.preventDefault()}
+            onContextMenu={(e) => e.preventDefault()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => e.preventDefault()}
             autoComplete="new-password"
@@ -150,18 +198,14 @@ export default function Register({ onSuccess, onSwitchMode }) {
           type="submit"
           className="submit-btn"
           disabled={!(validName && validEmail && validPassword && passwordsMatch)}
-          style={{
-            opacity: (validName && validEmail && validPassword && passwordsMatch) ? 1 : 0.6,
-            cursor: (validName && validEmail && validPassword && passwordsMatch) ? 'pointer' : 'not-allowed'
-          }}
         >
-          {t('register')}
+          {t('Registrarse')}
         </button>
       </form>
 
       <div className="auth-footer">
         <span>{t('already_have_account', '¿Ya tienes cuenta?')} </span>
-        <button className="switch-link" onClick={() => onSwitchMode && onSwitchMode()}>{t('login')}</button>
+        <button className="switch-link" onClick={() => onSwitchMode && onSwitchMode()}>{t('Inicia Sesión aquí')}</button>
       </div>
     </div>
   );

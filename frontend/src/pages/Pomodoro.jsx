@@ -1,13 +1,12 @@
 // frontend/src/pages/Pomodoro.jsx
 import React, { useState, useEffect } from 'react';
 import { Play, RotateCcw, Coffee, Flame, Settings, Clock, Calendar, Droplet, Star } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import Tooltip from '../components/Tooltip';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { useTranslation } from 'react-i18next';
 import pomodoroService from '../services/pomodoro'; // Importar el nuevo servicio
 import api from '../services/api'; // Mantener api para finalizar si es necesario
 import cfg from '../services/config'; // Mantener cfg para finalizar si es necesario
-
-import PageHeader from '../components/PageHeader';
 import './styles/Pomodoro.css';
 
 export default function Pomodoro() {
@@ -422,10 +421,13 @@ export default function Pomodoro() {
     return (
     <div className="pomodoro-app" data-theme={theme}>
             <div className="page-wrapper container">
-                <PageHeader
-                  title="Técnica Pomodoro"
-                  subtitle="Fortalece tu capacidad de atención con técnicas probadas y mejora tu productividad"
-                />
+                <header className="pom-header">
+                    <div>
+                        <h1 className="title">Técnica Pomodoro</h1>
+                        <p className="subtitle">Fortalece tu capacidad de atención con técnicas probadas y mejora tu productividad</p>
+                    </div>
+
+                </header>
 
                 {/* Top metrics */}
                 <section className="metrics-row top-metrics">
@@ -502,18 +504,26 @@ export default function Pomodoro() {
 
                                     <div className="play-row">
                                         {!isRunning ? (
-                                            <button className="play-circle" onClick={startPomodoro}><Play/></button>
+                                            <Tooltip label="Iniciar sesión" placement="bottom">
+                                              <button className="play-circle" onClick={startPomodoro}><Play/></button>
+                                            </Tooltip>
                                         ) : (
-                                            <button className="play-circle stop" onClick={()=>finalizarSesion(false)}><RotateCcw/></button>
+                                            <Tooltip label="Detener sesión" placement="bottom">
+                                              <button className="play-circle stop" onClick={()=>finalizarSesion(false)}><RotateCcw/></button>
+                                            </Tooltip>
                                         )}
                                     </div>
 
                                     <div className="bottom-pills">
                                         <div className="pill-left">
-                                            <button className="pill-btn" onClick={()=>setTechModalOpen(true)}>Técnicas</button>
+                                            <Tooltip label="Abrir selector de técnicas" placement="top">
+                                              <button className="pill-btn" onClick={()=>setTechModalOpen(true)}>Técnicas</button>
+                                            </Tooltip>
                                         </div>
                                         <div className="pill-right">
-                                            <button className="btn start small" onClick={startPomodoro}>Iniciar</button>
+                                            <Tooltip label="Iniciar Pomodoro" placement="top">
+                                              <button className="btn start small" onClick={startPomodoro}>Iniciar</button>
+                                            </Tooltip>
                                         </div>
                                     </div>
                                 </div>
@@ -558,14 +568,16 @@ export default function Pomodoro() {
                                     <div className="recent-list">
                                         {recentSessions.length === 0 && <div className="muted">No hay sesiones recientes completadas.</div>}
                                         {recentSessions.map((s,i)=> (
-                                            <div key={i} className="recent-item">
-                                                <div className="recent-item-icon"><Clock size={18} /></div>
-                                                <div className="recent-item-content">
-                                                    <div className="recent-item-title">{s.titulo || 'Pomodoro Clásico'}</div>
-                                                    <div className="recent-item-meta">{(s.duracion_trabajo||0)}min · {s.completada? 'Completada':''} · {s.efectividad || '—'}%</div>
-                                                </div>
-                                                <div className="recent-item-date muted">{s.fecha ? new Date(s.fecha).toLocaleDateString() : ''}</div>
-                                            </div>
+                                            <Tooltip key={i} label={`${(s.duracion_trabajo||0)}min · ${(s.titulo || 'Pomodoro')}`} placement="top">
+                                              <div className="recent-item">
+                                                  <div className="recent-item-icon"><Clock size={18} /></div>
+                                                  <div className="recent-item-content">
+                                                      <div className="recent-item-title">{s.titulo || 'Pomodoro Clásico'}</div>
+                                                      <div className="recent-item-meta">{(s.duracion_trabajo||0)}min · {s.completada? 'Completada':''} · {s.efectividad || '—'}%</div>
+                                                  </div>
+                                                  <div className="recent-item-date muted">{s.fecha ? new Date(s.fecha).toLocaleDateString() : ''}</div>
+                                              </div>
+                                            </Tooltip>
                                         ))}
                                     </div>
                                 </div>
@@ -606,7 +618,7 @@ export default function Pomodoro() {
                                         <CartesianGrid strokeDasharray="3 3" stroke="#1b2a3a" />
                                         <XAxis dataKey="day" stroke="#9ca3af" />
                                         <YAxis stroke="#9ca3af" />
-                                        <Tooltip />
+                                        <RechartsTooltip />
                                         <Line type="monotone" dataKey="sessions" stroke="#c084fc" strokeWidth={3} dot={{ fill: '#c084fc', r:6 }} />
                                     </LineChart>
                                 </ResponsiveContainer>
@@ -708,7 +720,7 @@ export default function Pomodoro() {
                             </div>
                             
                             <div className="techniques-grid">
-                                {techniques.map(tc => (
+                                        {techniques.map(tc => (
                                     <div key={tc.key} className={`technique-card ${tipo === tc.key ? 'highlighted' : ''}`}>
                                         <div className={`tech-icon ${tc.key === 'extendido' ? 'green' : tc.key === 'micro' ? 'orange' : tc.key === '5217' ? 'pink' : 'purple'}`}>
                                             {tc.key === 'micro' ? <Coffee size={24} /> : tc.key === '5217' ? <Flame size={24} /> : tc.key === 'flex' ? <Star size={24} /> : <Clock size={24} />}
@@ -747,9 +759,11 @@ export default function Pomodoro() {
                                             </ul>
                                         </div>
                                         
-                                        <button className={`select-btn ${tipo === tc.key ? 'highlighted-btn' : ''}`} onClick={() => { setTipo(tc.key); handleTipoChange({target:{value:tc.key}}); setTechModalOpen(false); }}>
-                                            {tipo === tc.key ? 'Seleccionado' : 'Seleccionar'}
-                                        </button>
+                                                                                <Tooltip label={tipo === tc.key ? 'Técnica seleccionada' : 'Seleccionar técnica'} placement="top">
+                                                                                    <button className={`select-btn ${tipo === tc.key ? 'highlighted-btn' : ''}`} onClick={() => { setTipo(tc.key); handleTipoChange({target:{value:tc.key}}); setTechModalOpen(false); }}>
+                                                                                            {tipo === tc.key ? 'Seleccionado' : 'Seleccionar'}
+                                                                                    </button>
+                                                                                </Tooltip>
                                     </div>
                                 ))}
                             </div>

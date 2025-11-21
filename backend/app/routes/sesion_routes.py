@@ -2,6 +2,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.models import db, Sesion, SalaSesion, SesionTecnicaParam, Tecnica, Sala, UsuarioSala
 from datetime import datetime, timedelta
+import traceback
 
 sesion_bp = Blueprint('sesion', __name__)
 
@@ -10,17 +11,18 @@ sesion_bp = Blueprint('sesion', __name__)
 def get_sesiones():
     try:
         usuario_id = get_jwt_identity()
-        
+
         # Parámetros de filtro opcionales
         tecnica_id = request.args.get('tecnica_id')
         estado = request.args.get('estado')
         es_grupal = request.args.get('es_grupal')
         fecha_inicio = request.args.get('fecha_inicio')
         fecha_fin = request.args.get('fecha_fin')
-        
+        limit = request.args.get('limit')
+
         # Consulta base: sesiones del usuario actual
         query = Sesion.query.filter_by(usuario_id=usuario_id)
-        
+
         # Aplicar filtros
         if tecnica_id:
             query = query.filter_by(tecnica_id=tecnica_id)
@@ -28,40 +30,62 @@ def get_sesiones():
             query = query.filter_by(estado=estado)
         if es_grupal is not None:
             query = query.filter_by(es_grupal=es_grupal.lower() == 'true')
-        
+
         if fecha_inicio:
             try:
                 fecha_inicio_dt = datetime.strptime(fecha_inicio, '%Y-%m-%d')
                 query = query.filter(Sesion.fecha_inicio >= fecha_inicio_dt)
             except ValueError:
                 return jsonify({'error': 'Formato de fecha_inicio inválido (YYYY-MM-DD)'}), 400
-        
+
         if fecha_fin:
             try:
                 fecha_fin_dt = datetime.strptime(fecha_fin, '%Y-%m-%d') + timedelta(days=1)
                 query = query.filter(Sesion.fecha_inicio < fecha_fin_dt)
             except ValueError:
                 return jsonify({'error': 'Formato de fecha_fin inválido (YYYY-MM-DD)'}), 400
-        
-        # Ordenar por fecha de inicio (más recientes primero)
-        sesiones = query.order_by(Sesion.fecha_inicio.desc()).all()
-        
+
+        # Ordenar por fecha de inicio (más recientes primero) y aplicar limit si se solicita
+        try:
+            q_ordered = query.order_by(Sesion.fecha_inicio.desc())
+            if limit:
+                try:
+                    l = int(limit)
+                    sesiones = q_ordered.limit(l).all()
+                except Exception:
+                    sesiones = q_ordered.all()
+            else:
+                sesiones = q_ordered.all()
+        except Exception:
+            # En caso de error al ordenar/limitar, intentar obtener todas las sesiones
+            sesiones = query.all()
+
         # Incluir información adicional
         sesiones_completas = []
         for sesion in sesiones:
             sesion_dict = sesion.to_dict()
-            
+
             # Agregar información de la técnica
-            if sesion.tecnica_sesion:
-                sesion_dict['tecnica'] = sesion.tecnica_sesion.to_dict()
-            
-            # Agregar parámetros de la sesión
-            sesion_dict['parametros'] = [param.to_dict() for param in sesion.parametros]
-            
+            try:
+                if getattr(sesion, 'tecnica_sesion', None):
+                    sesion_dict['tecnica'] = sesion.tecnica_sesion.to_dict()
+            except Exception:
+                # Si to_dict falla por alguna razón, continuar sin la técnica
+                sesion_dict['tecnica'] = None
+
+            # Agregar parámetros de la sesión (si existen)
+            try:
+                sesion_dict['parametros'] = [param.to_dict() for param in (sesion.parametros or [])]
+            except Exception:
+                sesion_dict['parametros'] = []
+
             sesiones_completas.append(sesion_dict)
-        
+
         return jsonify(sesiones_completas), 200
     except Exception as e:
+        # Imprimir traza completa para diagnóstico en logs del servidor
+        print('[ERROR get_sesiones]', str(e))
+        print(traceback.format_exc())
         return jsonify({'error': str(e)}), 500
 
 @sesion_bp.route('/<string:sesion_id>', methods=['GET'])
@@ -288,7 +312,7 @@ def iniciar_sesion():
         nueva_sesion = Sesion(
             usuario_id=usuario_id,
             tecnica_id=data['tecnica_id'],
-            inicio=datetime.utcnow(),
+            fecha_inicio=datetime.utcnow(),
             es_grupal=data.get('es_grupal', False),
             estado='EnEjecucion'
         )
@@ -301,9 +325,9 @@ def iniciar_sesion():
         for param in parametros:
             if param.get('codigo') and param.get('cantidad'):
                 sesion_param = SesionTecnicaParam(
-                    sesion_id=nueva_sesion.sesion_id,
-                    codigo=param['codigo'],
-                    cantidad=str(param['cantidad'])
+                    id_sesion=nueva_sesion.id_sesion,
+                    parametro=param['codigo'],
+                    valor=str(param['cantidad'])
                 )
                 db.session.add(sesion_param)
         

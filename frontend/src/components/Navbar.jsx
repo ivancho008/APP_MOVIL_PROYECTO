@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { getUsuario } from '../services/auth';
+import { getUsuario, getDisplayName, getToken } from '../services/auth';
 import { Home, LayoutDashboard, Brain, Clock, Users, Calendar, Star, Shield, User, LogIn, UserPlus, Menu, X } from "lucide-react";
 import isotipo from "../IMG/isotipo.png";
 import ThemeSelector from './ThemeSelector';
+import Tooltip from './Tooltip';
 import '../pages/styles/Navbar.css';
 
 export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme }) {
@@ -17,10 +18,31 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
   const [expanded, setExpanded] = useState(false);
   const location = useLocation();
 
+  // Si el usuario hace click en el enlace de la misma ruta, React Router no
+  // cambiará `pathname` y por tanto el componente `ScrollToTop` no se
+  // activará. Aquí proveemos una función auxiliar que fuerza el scroll cuando
+  // el destino coincide con la ruta actual.
+  const forceScrollTopIfSamePath = (targetPath, behavior = 'smooth') => {
+    try {
+      if (typeof window === 'undefined') return;
+      // normalizar rutas: el `location.pathname` no contiene querystring
+      const current = location && location.pathname ? location.pathname : '';
+      // Si es la misma ruta, forzamos scroll arriba
+      if (current === targetPath) {
+        if (window.scrollTo) window.scrollTo({ top: 0, left: 0, behavior });
+        else window.scrollTo(0, 0);
+      }
+    } catch (e) {
+      try { window.scrollTo(0, 0); } catch (err) { /* ignore */ }
+    }
+  };
+
   // Computed user state derived from prop, localStorage or token.
+  // Only trust localStorage user if there's a valid token stored.
   const [computedUser, setComputedUser] = useState(() => {
     try {
-      return user || getUsuario() || null;
+      const stored = getToken() ? getUsuario() : null;
+      return user || stored || null;
     } catch (e) { return user || null; }
   });
 
@@ -28,8 +50,7 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
   useEffect(() => {
     if (!computedUser) {
       try {
-        const token = null; // placeholder - we don't need token parsing here
-        const fromStorage = getUsuario();
+        const fromStorage = getToken() ? getUsuario() : null;
         if (fromStorage) setComputedUser(fromStorage);
       } catch (e) {}
     }
@@ -48,7 +69,8 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
     try {
       const updateVar = () => {
         const isSmall = window.innerWidth <= 900;
-        const width = isSmall ? '0px' : (expanded ? '220px' : '64px');
+        // Aumentamos el ancho expandido a 200px para dar un poco más de espacio horizontal
+        const width = isSmall ? '0px' : (expanded ? '200px' : '64px');
         document.documentElement.style.setProperty('--sidebar-width', width);
       };
 
@@ -86,21 +108,31 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
   ];
   const clientNavItems = [
     { path: '/bienvenida', label: 'Inicio', icon: <Home size={18} />, requiresAuth: true },
-    { path: '/tecnicas', label: 'Técnicas', icon: <LayoutDashboard size={18} /> },
+    { path: '/tecnicas', label: 'Técnicas', icon: <LayoutDashboard size={18} />, requiresAuth: true },
     { path: '/sesion-grupal', label: 'Sesión grupal', icon: <Users size={18} />, requiresAuth: true },
     { path: '/tareas', label: 'Tareas', icon: <Calendar size={18} />, requiresAuth: true },
-    { path: '/recompensas', label: 'Recompensas', icon: <Star size={18} />, requiresAuth: true },
+ 
   ];
+  // Extra views que deben estar visibles para usuarios autenticados
+  const extraAuthItems = [
+
+  ];
+
   let navItems = [];
-  if (computedUser?.rol_id === 1) {
-    navItems = adminNavItems;
-  } else if (computedUser) {
-    navItems = clientNavItems;
+  if (!computedUser) {
+    // Usuario NO autenticado: mostrar solo la landing pública
+    navItems = [
+      { path: '/', label: 'Inicio', icon: <Home size={18} /> }
+    ];
   } else {
-    // Mostrar todas las vistas cliente en el menú aunque el usuario NO esté autenticado.
-    // La protección de acceso (redirección a login) debería gestionarla el guard de rutas (PrivateRoute)
-    // si existe. Esto permite navegar a las páginas desde el menú incluso sin sesión.
-    navItems = clientNavItems;
+    // Usuario autenticado: mostrar todas las vistas relevantes.
+    // Incluye las vistas cliente + extras; si es admin, anteponer el menú de admin.
+    navItems = [...clientNavItems, ...extraAuthItems];
+    if (computedUser?.rol_id === 1) {
+      // Evitar duplicados: anteponer admin items si no están ya incluidos
+      const adminOnly = adminNavItems.filter(a => !navItems.some(n => n.path === a.path));
+      navItems = [...adminOnly, ...navItems];
+    }
   }
 
   const handleProfileMenuMouseLeave = () => {
@@ -135,23 +167,33 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
         onMouseLeave={() => { if (window && window.innerWidth > 900) setExpanded(false); }}
       >
         <div className="sidebar-top">
-            <Link to="/" className="nav-logo">
-            <img src={isotipo} alt="Logo" className="logo-img" />
-            <span className="logo-text">Inicio</span>
-          </Link>
+            <div className="nav-logo" role="img" aria-label="SYNAPSE">
+              <img src={isotipo} alt="Logo" className="logo-img" />
+              <span className="logo-text">SYNAPSE</span>
+            </div>
         </div>
 
         <nav>
           <ul className="sidebar-menu">
-            {navItems.map(item => {
+                {navItems.map(item => {
               // Mostrar todos los items; la lógica de acceso se debe controlar en las rutas si es necesario.
               const isActive = location.pathname === item.path;
-              return (
+                  return (
                 <li key={item.path}>
-                  <Link to={item.path} className={`sidebar-link ${isActive ? 'active' : ''}`} aria-current={isActive ? 'page' : undefined} onClick={() => setIsMenuOpen(false)}>
-                    <span className="link-icon">{item.icon}</span>
-                    <span className="link-label">{item.label}</span>
-                  </Link>
+                  <Tooltip content={item.label}>
+                    <Link
+                      to={item.path}
+                      className={`sidebar-link ${isActive ? 'active' : ''}`}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        forceScrollTopIfSamePath(item.path);
+                      }}
+                    >
+                      <span className="link-icon">{item.icon}</span>
+                      <span className="link-label">{item.label}</span>
+                    </Link>
+                  </Tooltip>
                 </li>
               );
             })}
@@ -161,21 +203,26 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
         <div className="sidebar-bottom">
           
           {!computedUser ? (
+            // Usuario NO autenticado: mostrar selectores públicos y botones de acceso
             <>
-              {/* Selectores para usuarios NO autenticados */}
+              {/* Selectores para usuarios NO autenticados (compacto) */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center', marginBottom: 6 }}>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <ThemeSelector theme={theme} setTheme={setTheme} compact={!expanded} />
                 </div>
               </div>
-              <button onClick={() => onAuthClick('login')} className="btn-login">
-                <LogIn size={16} className="btn-icon" />
-                <span className="btn-label">Iniciar sesión</span>
-              </button>
-              <button onClick={() => onAuthClick('register')} className="btn-register">
-                <UserPlus size={16} className="btn-icon" />
-                <span className="btn-label">Registrar</span>
-              </button>
+              <Tooltip content="Iniciar sesión">
+                <button onClick={() => onAuthClick && onAuthClick('login')} className="btn-login">
+                  <LogIn size={16} className="btn-icon" />
+                  <span className="btn-label">Iniciar sesión</span>
+                </button>
+              </Tooltip>
+              <Tooltip content="Crear cuenta">
+                <button onClick={() => onAuthClick && onAuthClick('register')} className="btn-register">
+                  <UserPlus size={16} className="btn-icon" />
+                  <span className="btn-label">Registrar</span>
+                </button>
+              </Tooltip>
             </>
           ) : (
             // Bloque para usuario AUTENTICADO
@@ -202,16 +249,19 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
                   style={{ position: 'relative' }}
                   onMouseLeave={handleProfileMenuMouseLeave} 
               >
-                <button 
+                {/* Mostrar el tooltip a la derecha del avatar/menu en lugar de arriba */}
+                <Tooltip content={"Haz clic para ver: Perfil, Configuración o Cerrar sesión"} placement={"right"}>
+                  <button 
                     onClick={() => setOpenProfile(s => !s)} // Abre/Cierra con CLICK
                     className="btn-register" 
                     aria-expanded={openProfile} 
                     aria-haspopup="true" 
                     style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-start' }}
-                >
-                  <div style={{ width:28, height:28, borderRadius:999, background:'#7c3aed', color:'#fff', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:700 }}>{(computedUser?.Username || computedUser?.username || computedUser?.nombre || computedUser?.correo || 'U').charAt(0).toUpperCase()}</div>
-                  <span className="btn-label" style={{ textAlign: 'left' }}>{computedUser?.username || computedUser?.Username || computedUser?.nombre || computedUser?.correo}</span>
-                </button>
+                  >
+                    <div style={{ width:28, height:28, borderRadius:999, background:'#7c3aed', color:'#fff', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:700 }}>{(getDisplayName(computedUser) || 'Usuario').charAt(0).toUpperCase()}</div>
+                    <span className="btn-label" style={{ textAlign: 'left' }}>{getDisplayName(computedUser) || computedUser?.username || computedUser?.Username || computedUser?.correo}</span>
+                  </button>
+                </Tooltip>
 
                 {openProfile && (
                   <div 
@@ -232,8 +282,22 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
                       onMouseLeave={handleProfileMenuMouseLeave}
                   >
                     {/* Secciones de Perfil y Configuración */}
-                    <Link to="/perfil" onClick={closeProfileMenu} style={{ display:'block', padding:'10px 12px', textDecoration:'none', color: menuStyles.textColor }}>Perfil</Link>
-                    <Link to="/config" onClick={closeProfileMenu} style={{ display:'block', padding:'10px 12px', textDecoration:'none', color: menuStyles.textColor }}>Configuración</Link>
+                    <Link
+                      to="/perfil"
+                      onClick={() => {
+                        closeProfileMenu();
+                        forceScrollTopIfSamePath('/perfil');
+                      }}
+                      style={{ display:'block', padding:'10px 12px', textDecoration:'none', color: menuStyles.textColor }}
+                    >Perfil</Link>
+                    <Link
+                      to="/perfil?tab=settings"
+                      onClick={() => {
+                        closeProfileMenu();
+                        forceScrollTopIfSamePath('/perfil');
+                      }}
+                      style={{ display:'block', padding:'10px 12px', textDecoration:'none', color: menuStyles.textColor }}
+                    >Configuración</Link>
                     <button onClick={() => { closeProfileMenu(); onLogout && onLogout(); }} style={{ display:'block', width:'100%', textAlign:'left', padding:'10px 12px', border:'none', background:'transparent', cursor:'pointer', color: menuStyles.logoutColor }}>Cerrar sesión</button>
                   </div>
                 )}
@@ -274,10 +338,19 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
                     // debe gestionarse en las rutas (PrivateRoute) si corresponde.
                     return (
                       <li key={`mobile-${item.path}`}>
-                        <Link to={item.path} className="mobile-link" onClick={() => setIsMenuOpen(false)}>
-                          <span className="link-icon">{item.icon}</span>
-                          <span className="link-label">{item.label}</span>
-                        </Link>
+                        <Tooltip content={item.label}>
+                          <Link
+                            to={item.path}
+                            className="mobile-link"
+                            onClick={() => {
+                              setIsMenuOpen(false);
+                              forceScrollTopIfSamePath(item.path);
+                            }}
+                          >
+                            <span className="link-icon">{item.icon}</span>
+                            <span className="link-label">{item.label}</span>
+                          </Link>
+                        </Tooltip>
                       </li>
                     );
                   })}
@@ -298,7 +371,14 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
                   </>
                 ) : (
                   <>
-                    <Link to="/perfil" className="mobile-action-btn" onClick={() => setIsMenuOpen(false)}>
+                    <Link
+                      to="/perfil"
+                      className="mobile-action-btn"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        forceScrollTopIfSamePath('/perfil');
+                      }}
+                    >
                       <User size={16} />
                       <span>Mi cuenta</span>
                     </Link>
@@ -357,7 +437,14 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
         .hamburger-btn { display: none; }
         .mobile-menu { display: none; }
 
-        .sidebar.expanded { width: 220px; padding-left: 1rem; padding-right: 1rem; }
+          .sidebar.expanded { width: 200px; padding-left: 0.6rem; padding-right: 0.6rem; }
+          /* En estado expandido: alinear icono y texto horizontalmente,
+             con el icono a la izquierda y la etiqueta a la derecha.
+             Esto mejora la lectura y consistencia visual. */
+          .sidebar.expanded .sidebar-menu { align-items: flex-start; }
+          .sidebar.expanded .sidebar-link { justify-content: flex-start; align-items: center; padding: 0.5rem 0.75rem; padding-left: 12px; }
+          .sidebar.expanded .sidebar-link .link-icon { margin-right: 10px; display:inline-flex; width:28px; flex:0 0 28px; align-items:center; justify-content:center; }
+          .sidebar.expanded .link-label { display: inline-block; margin-left: 6px; }
         .sidebar .nav-logo { display:flex; align-items:center; gap:0.65rem; text-decoration:none; }
         .sidebar .logo-img { width:36px; height:36px; object-fit:contain; border-radius:6px; }
           .sidebar-top { display:flex; align-items:center; justify-content:space-between; position: relative; }
@@ -366,10 +453,64 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
         .sidebar.collapsed .logo-text { display: none; }
 
   /* Center icons and logo when collapsed */
-  .sidebar.collapsed { display:flex; align-items:flex-start; }
+  /* Cambios: alinear elementos horizontalmente al centro y asegurar
+    que los iconos y los botones inferiores se centren cuando la barra
+    lateral esté en modo colapsado. */
+  /* Keep column layout when collapsed; center top/logo but keep menu stacked */
   .sidebar.collapsed .sidebar-top { justify-content: center; }
   .sidebar.collapsed .sidebar-menu { align-items: center; }
-  .sidebar.collapsed .sidebar-link { justify-content: center; padding-left: 0.25rem; padding-right: 0.25rem; }
+  /* Centrar enlaces y botones en el eje horizontal y eliminar padding izquierdo
+    que puede desplazar los iconos. Incluimos los botones de login/register
+    para que su icono también quede perfectamente centrado. */
+  .sidebar.collapsed .sidebar-link,
+  .sidebar.collapsed .btn-login,
+  .sidebar.collapsed .btn-register { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* Hacer el área alrededor de cada icono más ancha y redondeada para
+     que no se vea angosta cuando la barra está colapsada. */
+  .sidebar.collapsed .sidebar-link {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0 auto; /* centrar el bloque circular */
+    background: rgba(0,0,0,0.03);
+  }
+  .sidebar.collapsed .link-icon {
+    width: 28px; height: 28px; display:inline-flex; align-items:center; justify-content:center; margin:0;
+  }
+  /* Botones inferiores (login/register/avatar) también circulares en estado colapsado */
+  .sidebar.collapsed .btn-login, .sidebar.collapsed .btn-register {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.03);
+    transition: background 160ms ease, transform 120ms ease;
+  }
+  /* Color específico: Iniciar sesión (morada como el gradiente de registro previo) */
+  .sidebar.collapsed .btn-login {
+    background: linear-gradient(90deg,#7c3aed,#6d28d9);
+  }
+  .sidebar.collapsed .btn-login .btn-icon,
+  .sidebar.collapsed .btn-login svg { color: #fff !important; }
+  .sidebar.collapsed .btn-login:hover { transform: translateY(-3px); }
+
+  /* Color específico: Registrar (gris oscuro) */
+  .sidebar.collapsed .btn-register {
+    background: rgba(55,65,81,0.12); /* slate-700 at low opacity */
+  }
+  .sidebar.collapsed .btn-register .btn-icon,
+  .sidebar.collapsed .btn-register svg { color: #111827 !important; }
+  .sidebar.collapsed .btn-register:hover { background: rgba(55,65,81,0.18); transform: translateY(-2px); }
+  /* Mantener la apariencia de register cuando está expandido, pero en colapsado
+     queremos solo el icono circular (por eso ocultamos la etiqueta con display:none
+     ya definida en .sidebar.collapsed .btn-label). */
   .sidebar.collapsed .sidebar-bottom { align-items: center; }
 
         .sidebar-menu { list-style:none; padding:0; margin: 0.75rem 0; display:flex; flex-direction:column; gap:0.5rem; }
@@ -385,11 +526,13 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
         .sidebar-link.active .link-icon { color: #111827; }
 
         .sidebar-bottom { display:flex; flex-direction:column; gap:0.5rem; }
-  .btn-login { background:transparent; border:1px solid transparent; color:#111827; padding:0.5rem; text-align:left; cursor:pointer; border-radius:8px; display:flex; align-items:center; gap:0.5rem; }
-  .btn-login:hover { background: rgba(0,0,0,0.04); }
-  /* Default register gradient (now warm pink->orange like design) */
-  /* Registrar: volver al morado anterior (gradiente púrpura) */
-  .btn-register { background: linear-gradient(90deg,#7c3aed,#6d28d9); color:white; border:none; padding:0.55rem 0.9rem; border-radius:999px; cursor:pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.12); display:flex; align-items:center; gap:0.5rem; }
+  /* Swap styles: make Iniciar Sesión colored and Registrar neutral */
+  .btn-login { background: linear-gradient(90deg,#7c3aed,#6d28d9); color: #ffffff; border: none; padding:0.55rem 0.9rem; border-radius:999px; cursor:pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.12); display:flex; align-items:center; gap:0.5rem; }
+  .btn-login:hover { transform: translateY(-2px); }
+
+  /* Registrar: neutral, no gradient */
+  .btn-register { background: transparent; border:1px solid transparent; color: #111827; padding:0.5rem; text-align:left; cursor:pointer; border-radius:8px; display:flex; align-items:center; gap:0.5rem; }
+  .btn-register:hover { background: rgba(0,0,0,0.04); }
         .btn-icon { color: #111827; }
         .btn-label { display: inline-block; }
         /* hide labels when collapsed */
@@ -431,8 +574,17 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
         .hamburger-wrap:hover .hamburger-btn { color: #ffffff !important; }
 
   /* Midnight theme overrides: make login text and register colors match midnight look */
-  [data-theme="midnight"] .btn-login { color: #ffffff; background: transparent; }
-  [data-theme="midnight"] .btn-register { background: linear-gradient(90deg,#ff7a59,#ff8e9a); box-shadow: 0 6px 18px rgba(0,0,0,0.36); }
+  /* Midnight: ensure login keeps the purple gradient and register stays neutral */
+  [data-theme="midnight"] .btn-login { color: #ffffff; background: linear-gradient(90deg,#7c3aed,#6d28d9); box-shadow: 0 6px 18px rgba(0,0,0,0.36); }
+  [data-theme="midnight"] .btn-register { background: transparent; color: var(--text-on-primary); }
+
+  /* Asegura que en midnight los colores colapsados sigan visibles */
+  [data-theme="midnight"] .sidebar.collapsed .btn-login {
+    background: linear-gradient(90deg,#8b5cf6,#7c3aed);
+  }
+  [data-theme="midnight"] .sidebar.collapsed .btn-register {
+    background: rgba(255,255,255,0.02);
+  }
 
           /* Lower logo slightly and ensure full visibility */
           .sidebar .logo-img { margin-top:10px; width:40px; height:40px; }
@@ -453,8 +605,8 @@ export default function Navbar({ user, onAuthClick, onLogout, theme, setTheme })
           .mobile-actions { display:flex; flex-direction:column; gap:0.5rem; padding:0.75rem; }
           .mobile-action-btn { display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.7rem 0.9rem; border-radius:10px; border: none; cursor:pointer; text-decoration:none; color:#111827; background: transparent; justify-content:center; }
           /* medium-light gray actions on mobile */
-          .mobile-action-btn.btn-register { background: linear-gradient(90deg,#7c3aed,#6d28d9); color:#ffffff; border:none; }
-          .mobile-action-btn.btn-login { background: linear-gradient(90deg,#ffffff,#eef0f2); border:1px solid #d1d5db; color:#374151; }
+          .mobile-action-btn.btn-login { background: linear-gradient(90deg,#7c3aed,#6d28d9); color:#ffffff; border:none; }
+          .mobile-action-btn.btn-register { background: transparent; border:1px solid #d1d5db; color:#374151; }
           .mobile-action-btn.btn-logout { background: linear-gradient(90deg,#ef4444,#f97316); color: #fff; }
 
           .mobile-footer { padding:0.6rem 1rem 1rem; border-top:1px solid rgba(0,0,0,0.04); color:#6b7280; font-size:0.85rem; }

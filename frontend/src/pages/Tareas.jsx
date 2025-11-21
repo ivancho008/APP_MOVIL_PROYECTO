@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import PageHeader from '../components/PageHeader';
 import cfg from '../services/config';
 import api from '../services/api';
 import { getUsuario, logout, getToken } from '../services/auth';
+import Tooltip from '../components/Tooltip';
 import {
-    PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
+    PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer,
     BarChart, Bar, XAxis, YAxis, LineChart, Line
 } from 'recharts';
-
+import TaskModal from '../components/TaskModal';
+import './styles/Tareas.css';
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
 
 function colorForId(id) {
@@ -20,36 +21,58 @@ function colorForId(id) {
 
 export default function Dashboard() {
     const usuario = getUsuario();
+    // Detect theme global attribute to apply same light/midnight behavior
+    const [theme, setTheme] = useState((typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme')) || 'light');
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const root = document.documentElement;
+        const observer = new MutationObserver((mutations) => {
+            for (const m of mutations) {
+                if (m.attributeName === 'data-theme') {
+                    setTheme(root.getAttribute('data-theme') || 'light');
+                }
+            }
+        });
+        observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+        return () => observer.disconnect();
+    }, []);
     const [tareas, setTareas] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    // Elimine 'estado' del estado inicial
     const [form, setForm] = useState({
         titulo: '', descripcion: '', fecha_vencimiento: '',
         prioridad: 'baja', comentario: '', sala_id: ''
     });
     const [editingId, setEditingId] = useState(null);
     const [stats, setStats] = useState(null);
-    // --- Cambios aquí: Añadimos filtros para id_sala, estado y prioridad ---
     const [filters, setFilters] = useState({
         id_sala: '',
         estado: '',
         prioridad: ''
     });
+    const [showNewTaskModal, setShowNewTaskModal] = useState(false);
+    const [editingTask, setEditingTask] = useState(null);
+    const [selectedTaskIds, setSelectedTaskIds] = useState([]);
+    // Overrides to display categories immediately after create/edit when backend response
+    // doesn't include the category field as expected.
+    const [categoryOverrides, setCategoryOverrides] = useState({});
+    // Pending overrides for created tasks where we didn't receive an id from the modal/API.
+    // Each item: { titulo, fecha_vencimiento?, categoria }
+    const [pendingCategoryOverrides, setPendingCategoryOverrides] = useState([]);
+    const [activeTab, setActiveTab] = useState('Todas');
+    const [viewMode, setViewMode] = useState('tareas'); // 'tareas' o 'estadisticas'
 
     useEffect(() => {
         fetchAll();
         if (getToken()) fetchStats();
-    }, []); // Agregar 'filters' a las dependencias si se quiere refetch automático, sino usar un botón
+    }, []);
 
-    // --- Actualizado para usar los nuevos filtros ---
     async function fetchAll() {
         setLoading(true);
         setError('');
         try {
-            // Usamos URLSearchParams para construir la query string con los filtros
             const queryParams = new URLSearchParams();
-            // Solo añadimos parámetros que no estén vacíos
             if (filters.id_sala) queryParams.append('id_sala', filters.id_sala);
             if (filters.estado) queryParams.append('estado', filters.estado);
             if (filters.prioridad) queryParams.append('prioridad', filters.prioridad);
@@ -57,7 +80,7 @@ export default function Dashboard() {
             const queryString = queryParams.toString();
             const path = cfg.paths.tareas + (queryString ? ('?' + queryString) : '');
 
-            console.log("Petición a:", path); // Debug
+            console.log("Petición a:", path);
 
             const res = await api.get(path);
             setTareas(Array.isArray(res.data) ? res.data : res.data.results || []);
@@ -88,7 +111,6 @@ export default function Dashboard() {
         }
 
         try {
-            // NO inclui 'estado' en el payload al crear
             const payload = {
                 titulo: form.titulo.trim(),
                 descripcion: form.descripcion?.trim() || '',
@@ -102,14 +124,12 @@ export default function Dashboard() {
             }
 
             if (editingId) {
-                //   Solo al editar, inclui el estado
                 payload.estado = form.estado;
                 await api.put(`${cfg.paths.tareas}/${editingId}`, payload);
             } else {
                 await api.post(cfg.paths.tareas, payload);
             }
 
-            //  Reset sin 'estado'
             setForm({
                 titulo: '',
                 descripcion: '',
@@ -119,7 +139,6 @@ export default function Dashboard() {
                 sala_id: ''
             });
             setEditingId(null);
-            // Refetch con los filtros actuales
             await fetchAll();
             await fetchStats();
         } catch (e) {
@@ -133,26 +152,63 @@ export default function Dashboard() {
         }
     }
 
+    const handleNewTaskCreated = async (createdTask) => {
+        // If modal returned the created/updated task, store an override so the UI shows the
+        // selected category immediately even if the GET endpoint doesn't include it.
+        try {
+            if (createdTask) {
+                const id = createdTask.id_tarea || createdTask.id || null;
+                const manualCat = createdTask.categoria || createdTask.category || createdTask.categoria_nombre || createdTask.categoriaName || (createdTask.categoria && (createdTask.categoria.nombre || createdTask.categoria.name)) || null;
+                if (id && manualCat) {
+                    setCategoryOverrides(prev => ({ ...prev, [id]: manualCat }));
+                } else if (manualCat) {
+                    // No id: keep a pending override to match after refresh using title + optional date
+                    setPendingCategoryOverrides(prev => ([...prev, { titulo: createdTask.titulo, fecha_vencimiento: createdTask.fecha_vencimiento, categoria: manualCat }]));
+                }
+            }
+        } catch (e) {
+            console.warn('No override applied for created task', e);
+        }
+        await fetchAll();
+        await fetchStats();
+    };
+
+    // Reconcile pending overrides after tareas list updates: match by title and optional date.
+    useEffect(() => {
+        if (!pendingCategoryOverrides || pendingCategoryOverrides.length === 0) return;
+        if (!safeTareas || safeTareas.length === 0) return;
+        let changed = false;
+        const remaining = [];
+        const newOverrides = { ...categoryOverrides };
+        for (const p of pendingCategoryOverrides) {
+            const match = safeTareas.find(t => {
+                if (!t) return false;
+                if (!t.titulo || !p.titulo) return false;
+                const sameTitle = (t.titulo || '').trim() === (p.titulo || '').trim();
+                if (!sameTitle) return false;
+                if (p.fecha_vencimiento && t.fecha_vencimiento) return (t.fecha_vencimiento === p.fecha_vencimiento);
+                return true;
+            });
+            if (match && match.id_tarea) {
+                newOverrides[match.id_tarea] = p.categoria;
+                changed = true;
+            } else {
+                remaining.push(p);
+            }
+        }
+        if (changed) setCategoryOverrides(newOverrides);
+        if (remaining.length !== pendingCategoryOverrides.length) setPendingCategoryOverrides(remaining);
+    }, [tareas, pendingCategoryOverrides]);
+
     function startEdit(t) {
-        setEditingId(t.id_tarea);
-        //   Al editar, sí cargue el estado
-        setForm({
-            titulo: t.titulo || '',
-            descripcion: t.descripcion || '',
-            fecha_vencimiento: t.fecha_vencimiento || '',
-            prioridad: t.prioridad || 'baja',
-            estado: t.estado || 'Pendiente', //  inclui estado solo en edición
-            comentario: t.comentario || '',
-            sala_id: t.sala_id || ''
-        });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setEditingTask(t);
+        setShowNewTaskModal(true);
     }
 
     async function handleDelete(id) {
         if (!window.confirm('¿Eliminar tarea?')) return;
         try {
             await api.delete(`${cfg.paths.tareas}/${id}`);
-            // Refetch con los filtros actuales
             await fetchAll();
             await fetchStats();
         } catch (e) {
@@ -161,7 +217,6 @@ export default function Dashboard() {
         }
     }
 
-    // --- Funciones para manejar cambios en los filtros ---
     const handleFilterChange = (e) => {
         const { name, value } = e.target;
         setFilters(prev => ({
@@ -171,23 +226,30 @@ export default function Dashboard() {
     };
 
     const handleApplyFilters = () => {
-        // Volver a llamar a fetchAll con los nuevos filtros
         fetchAll();
     };
 
     const handleClearFilters = () => {
         setFilters({ id_sala: '', estado: '', prioridad: '' });
-        // fetchAll se llama automáticamente cuando filters cambia, pero aquí lo llamamos explícitamente
-        // para asegurar que se recarguen todas las tareas después de limpiar
         fetchAll();
     };
 
-    // --- resto del código (gráficos, etc.) ---
     const safeStats = stats || {};
     const monthlyData = Array.isArray(safeStats.monthly) ? safeStats.monthly : [];
     const recientesData = Array.isArray(safeStats.recientes) ? safeStats.recientes : [];
     const porPrioridad = safeStats.por_prioridad || { alta: 0, media: 0, baja: 0 };
     const safeTareas = Array.isArray(tareas) ? tareas : [];
+
+    // Si el backend no devuelve 'por_prioridad', calcularlo localmente a partir de las tareas
+    const porPrioridadFromTasks = safeTareas.reduce((acc, t) => {
+        const p = (t.prioridad || 'baja').toLowerCase();
+        if (p === 'alta') acc.alta += 1;
+        else if (p === 'media') acc.media += 1;
+        else acc.baja += 1;
+        return acc;
+    }, { alta: 0, media: 0, baja: 0 });
+
+    const porPrioridadFinal = ((porPrioridad && (porPrioridad.alta || porPrioridad.media || porPrioridad.baja)) ? porPrioridad : porPrioridadFromTasks);
 
     const taskColors = {};
     safeTareas.forEach(t => { taskColors[t.id_tarea] = colorForId(t.id_tarea); });
@@ -214,273 +276,381 @@ export default function Dashboard() {
         return (a.titulo || '').localeCompare(b.titulo || '');
     }).map(t => ({ id: t.id_tarea, titulo: t.titulo || ('#' + t.id_tarea), count: 1, color: taskColors[t.id_tarea] }));
 
-    return (
-        <div className="dashboard-root">
-            <div className="dashboard-grid">
-                <div className="dashboard-left">
-                    <div className="left-form card">
-                        <PageHeader
-                          title={`Bienvenido de nuevo a Synapse, ${usuario?.nombre_completo || usuario?.Username || usuario?.name || 'Usuario'}`}
-                          subtitle={''}
-                          style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-                          <button
-                            onClick={() => {
-                                logout();
-                                window.location.href = '/login';
-                            }}
-                            style={{
-                                backgroundColor: '#8b3c86ff',
-                                color: 'white',
-                                border: 'none',
-                                padding: '6px 12px',
-                                borderRadius: '4px',
-                                cursor: 'pointer',
-                                marginLeft: 16
-                            }}
-                          >
-                            Cerrar sesión
-                          </button>
-                        </PageHeader>
+    // Calcular estadísticas locales
+    const totalTareas = safeTareas.length;
+    const completadas = safeTareas.filter(t => t.estado === 'Completado').length;
+    const paraHoy = safeTareas.filter(t => {
+        if (!t.fecha_vencimiento) return false;
+        const hoy = new Date().toISOString().split('T')[0];
+        return t.fecha_vencimiento === hoy;
+    }).length;
+    const efectividad = totalTareas > 0 ? Math.round((completadas / totalTareas) * 100) : 0;
 
-                        {/* --- Sección de Filtros --- */}
-                        <div style={{ marginTop: 12, padding: '10px', border: '1px solid var(--input-border)', borderRadius: '8px', backgroundColor: 'var(--input-bg)', color: 'var(--text-primary)' }}>
-                            <h3>Filtros</h3>
-                            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                                <div>
-                                    <label>ID Sala (opcional)</label>
-                                    <input
-                                        type="text"
-                                        name="id_sala"
-                                        value={filters.id_sala}
-                                        onChange={handleFilterChange}
-                                        placeholder="ID de Sala"
-                                        style={{ width: '150px' }}
-                                    />
+    function formatDateIsoToDisplay(dateStr) {
+        if (!dateStr) return '';
+        try {
+            const timeZone = 'America/Bogota';
+            let d;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+                // Interpret YYYY-MM-DD as date in Colombia: create a UTC midday to avoid timezone shifts
+                const [y, m, day] = dateStr.split('-').map(Number);
+                d = new Date(Date.UTC(y, m - 1, day, 12, 0, 0));
+            } else {
+                d = new Date(dateStr);
+            }
+            if (isNaN(d)) return (dateStr || '').slice(0, 16);
+
+            const fmt = new Intl.DateTimeFormat('es-CO', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+            const parts = fmt.formatToParts(d).reduce((acc, p) => (acc[p.type] = p.value, acc), {});
+            const dd = parts.day || '';
+            const mm = parts.month || '';
+            const yyyy = parts.year || '';
+            const hh = parts.hour || '00';
+            const min = parts.minute || '00';
+
+            // Compare with 'today' in Bogota
+            const nowParts = new Intl.DateTimeFormat('es-CO', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((acc, p) => (acc[p.type] = p.value, acc), {});
+            const isToday = nowParts.year === yyyy && nowParts.month === mm && nowParts.day === dd;
+            if (isToday) return `Hoy ${hh}:${min}`;
+            return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+        } catch (e) { return (dateStr || '').slice(0, 16); }
+    }
+
+    function getCreatedDateDisplay(t) {
+        if (!t) return '';
+        const candidates = [t.created_at, t.createdAt, t.fecha_creacion, t.fecha_creado, t.creado_en, t.inserted_at, t.created];
+        for (const c of candidates) if (c) return formatDateIsoToDisplay(c);
+        return '';
+    }
+
+    // Filtrar tareas según el tab activo
+    const tareasFiltradas = activeTab === 'Todas' 
+        ? safeTareas 
+        : safeTareas.filter(t => {
+            if (activeTab === 'Pendientes') return t.estado === 'Pendiente';
+            if (activeTab === 'Completadas') return t.estado === 'Completado';
+            if (activeTab === 'Hoy') {
+                const hoy = new Date().toISOString().split('T')[0];
+                return t.fecha_vencimiento === hoy;
+            }
+            return true;
+        });
+
+    const pendientesCount = safeTareas.filter(t => t.estado === 'Pendiente').length;
+    const completadasCount = safeTareas.filter(t => t.estado === 'Completado').length;
+
+    // Agrupar tareas por categoría
+    // Helper para extraer nombre de categoría de distintos formatos que el backend pueda devolver
+    function getCategoriaFromTask(t) {
+        if (!t) return 'Sin categoría';
+        // Posibles formas: string directo, objeto { nombre } o { name }, o campos alternativos
+        if (typeof t.categoria === 'string' && t.categoria.trim() !== '') return t.categoria;
+        if (t.categoria && typeof t.categoria === 'object') {
+            return t.categoria.nombre || t.categoria.name || t.categoria.label || 'Sin categoría';
+        }
+        if (typeof t.category === 'string' && t.category.trim() !== '') return t.category;
+        if (t.category && typeof t.category === 'object') {
+            return t.category.nombre || t.category.name || t.category.label || 'Sin categoría';
+        }
+        if (t.categoria_nombre) return t.categoria_nombre;
+        if (t.categoriaName) return t.categoriaName;
+        if (t.categoria_id && typeof t.categoria_id === 'number') return `#${t.categoria_id}`;
+        if (t.categoriaId && typeof t.categoriaId === 'number') return `#${t.categoriaId}`;
+        return 'Sin categoría';
+    }
+
+    const categorias = {};
+    safeTareas.forEach(t => {
+        const displayedCat = categoryOverrides[t.id_tarea] || getCategoriaFromTask(t) || 'Sin categoría';
+        if (!categorias[displayedCat]) categorias[displayedCat] = 0;
+        categorias[displayedCat]++;
+    });
+    // Convertir a array y ordenar por cantidad descendente para presentación
+    const categoriasArray = Object.entries(categorias).sort((a, b) => b[1] - a[1]);
+
+    return (
+        <div className="min-h-screen p-4 md:p-8 dashboard-container" data-theme={theme}>
+            <div className="max-w-[1400px] mx-auto space-y-5">
+            {/* Header */}
+            <div className="dashboard-header">
+                <div className="header-content">
+                    <h1 className="dashboard-title">Gestión de Tareas</h1>
+                    <p className="dashboard-subtitle">Organiza y completa tus actividades de manera eficiente</p>
+                </div>
+                <Tooltip label="Crear nueva tarea" placement="bottom">
+                  <button className="btn-nueva-tarea" onClick={() => { setEditingTask(null); setShowNewTaskModal(true); }}>
+                      + Nueva Tarea
+                  </button>
+                </Tooltip>
+            </div>
+
+            {/* Stats Cards */}
+            <div className="stats-grid">
+                <div className="stat-card stat-card-purple">
+                    <div className="stat-icon">📋</div>
+                    <div className="stat-value">{totalTareas}</div>
+                    <div className="stat-label">Total de tareas</div>
+                </div>
+
+                <div className="stat-card stat-card-green">
+                    <div className="stat-icon">💬</div>
+                    <div className="stat-value">{completadasCount}</div>
+                    <div className="stat-label">Completadas</div>
+                </div>
+
+                <div className="stat-card stat-card-yellow">
+                    <div className="stat-icon">⏱️</div>
+                    <div className="stat-value">{paraHoy}</div>
+                    <div className="stat-label">Para hoy</div>
+                </div>
+
+                <div className="stat-card stat-card-pink">
+                    <div className="stat-icon">🏆</div>
+                    <div className="stat-value">{efectividad}%</div>
+                    <div className="stat-label">Efectividad</div>
+                </div>
+            </div>
+
+            {/* Main Content with Sidebar */}
+            <div className="dashboard-main-layout">
+                {/* Left Side - Tasks */}
+                <div className="tasks-section">
+                    <div className="tabs-container">
+                        <button 
+                            className={`tab ${viewMode === 'tareas' ? 'tab-active' : ''}`}
+                            onClick={() => setViewMode('tareas')}
+                        >
+                            Mis Tareas
+                        </button>
+                        <button 
+                            className={`tab ${viewMode === 'estadisticas' ? 'tab-active' : ''}`}
+                            onClick={() => setViewMode('estadisticas')}
+                        >
+                            Estadísticas
+                        </button>
+                    </div>
+
+                    {viewMode === 'tareas' ? (
+                        <>
+                            {/* Bulk actions when multiple selected */}
+                            {selectedTaskIds.length >= 2 && (
+                                <div className="bulk-actions">
+                                    <button className="btn bulk-delete" onClick={async () => {
+                                        if (!window.confirm(`Eliminar ${selectedTaskIds.length} tareas seleccionadas?`)) return;
+                                        try {
+                                            // delete all selected tasks
+                                            await Promise.all(selectedTaskIds.map(id => api.delete(`${cfg.paths.tareas}/${id}`)));
+                                            setSelectedTaskIds([]);
+                                            await fetchAll();
+                                            await fetchStats();
+                                        } catch (err) {
+                                            console.error(err);
+                                            setError('Error eliminando tareas seleccionadas');
+                                        }
+                                    }}>Eliminar {selectedTaskIds.length} tareas</button>
                                 </div>
-                                <div>
-                                    <label>Estado</label>
-                                    <select
-                                        style={{ background: 'var(--input-bg)', color: 'var(--text-primary)', border: '1px solid var(--input-border)', borderRadius: '8px' }}
-                                        name="estado"
-                                        value={filters.estado}
-                                        onChange={handleFilterChange}
-                                    >
-                                        <option value="">Todos</option>
-                                        <option value="Pendiente">Pendiente</option>
-                                        <option value="EnProgreso">En Progreso</option>
-                                        <option value="EnEspera">En Espera</option>
-                                        <option value="Completado">Completado</option>
-                                    </select>
+                            )}
+                            <div className="filter-tabs">
+                                <button 
+                                    className={`filter-tab ${activeTab === 'Todas' ? 'filter-active' : ''}`}
+                                    onClick={() => setActiveTab('Todas')}
+                                >
+                                    Todas ({totalTareas})
+                                </button>
+                                <button 
+                                    className={`filter-tab ${activeTab === 'Pendientes' ? 'filter-active' : ''}`}
+                                    onClick={() => setActiveTab('Pendientes')}
+                                >
+                                    Pendientes ({pendientesCount})
+                                </button>
+                                <button 
+                                    className={`filter-tab ${activeTab === 'Completadas' ? 'filter-active' : ''}`}
+                                    onClick={() => setActiveTab('Completadas')}
+                                >
+                                    Completadas ({completadasCount})
+                                </button>
+
+                            </div>
+
+                            {loading ? (
+                                <div className="loading">Cargando tareas...</div>
+                            ) : (
+                                <div className="tasks-list">
+                                                                        {tareasFiltradas.map(t => {
+                                                                                const isSelected = selectedTaskIds.includes(t.id_tarea);
+                                                                                return (
+                                                                                <Tooltip key={t.id_tarea} label={`${t.titulo || 'Tarea'} · ${t.fecha_vencimiento || 'Sin fecha'}`} placement="top">
+                                                                                    <div 
+                                                                                        className={`task-item ${isSelected ? 'selected' : ''}`}
+                                                                                    >
+                                            <div className="task-selector" onClick={(e) => { e.stopPropagation();
+                                                setSelectedTaskIds(prev => prev.includes(t.id_tarea) ? prev.filter(id => id !== t.id_tarea) : [...prev, t.id_tarea]);
+                                            }}>
+                                                <div className={`selector-circle ${isSelected ? 'selected' : ''}`} aria-hidden>
+                                                    {isSelected ? '➤' : ''}
+                                                </div>
+                                            </div>
+                                            
+                                            <div className="task-content">
+                                                <h3 className={`task-title ${isSelected ? 'task-title-completed' : ''}`}>
+                                                    {t.titulo}
+                                                </h3>
+                                                {t.descripcion && (
+                                                    <p className="task-description">{t.descripcion}</p>
+                                                )}
+                                                <div className="task-tags">
+                                                    <span className={`tag tag-priority-${(t.prioridad || 'baja').toLowerCase()}`}>
+                                                        {t.prioridad || 'Baja'}
+                                                    </span>
+                                                    <span className="tag tag-category">
+                                                        {getCategoriaFromTask(t)}
+                                                    </span>
+                                                    {t.tiempo_estimado && (
+                                                        <span className="tag-info">⏱️ {t.tiempo_estimado}min</span>
+                                                    )}
+                                                    {t.fecha_vencimiento && (
+                                                        <span className="tag-info">📅 {t.fecha_vencimiento}</span>
+                                                    )}
+                                                </div>
+                                                {/* Fecha de creación mostrada debajo de las tags */}
+                                                <div className="task-created" style={{marginTop:6,fontSize:12,color:'#9ca3af'}}>
+                                                                    {getCreatedDateDisplay(t) ? `Creada: ${getCreatedDateDisplay(t)}` : ''}
+                                                                    {/* Mostrar override de categoría debajo si existe (ayuda a debug) */}
+                                                                    {categoryOverrides[t.id_tarea] ? ` · Categoría (local): ${categoryOverrides[t.id_tarea]}` : ''}
+                                                </div>
+                                            </div>
+
+                                            <div className="task-actions">
+                                                <Tooltip label="Editar tarea" placement="left">
+                                                  <button 
+                                                      className="btn-icon btn-edit" 
+                                                      onClick={(e) => { e.stopPropagation(); startEdit(t); }}
+                                                      title="Editar"
+                                                  >
+                                                      ✎
+                                                  </button>
+                                                </Tooltip>
+                                                <Tooltip label="Eliminar tarea" placement="left">
+                                                  <button 
+                                                      className="btn-icon btn-delete" 
+                                                      onClick={(e) => { e.stopPropagation(); handleDelete(t.id_tarea); }}
+                                                      title="Eliminar"
+                                                  >
+                                                      🗑
+                                                  </button>
+                                                </Tooltip>
+                                            </div>
+                                            </div>
+                                            </Tooltip>
+                                        )
+                                })}
                                 </div>
-                                <div>
-                                    <label>Prioridad</label>
-                                    <select
-                                        style={{ background: 'var(--input-bg)', color: 'var(--text-primary)', border: '1px solid var(--input-border)', borderRadius: '8px' }}
-                                        name="prioridad"
-                                        value={filters.prioridad}
-                                        onChange={handleFilterChange}
-                                    >
-                                        <option value="">Todas</option>
-                                        <option value="baja">Baja</option>
-                                        <option value="media">Media</option>
-                                        <option value="alta">Alta</option>
-                                    </select>
+                            )}
+                        </>
+                    ) : (
+                        /* Vista de Estadísticas Completa */
+                        <div className="estadisticas-full-view">
+                            <div className="stats-summary-cards">
+                                <div className="summary-card summary-efectividad">
+                                    <div className="summary-icon">🏆</div>
+                                    <div className="summary-value">{efectividad}%</div>
+                                    <div className="summary-label">Tasa de Finalización</div>
+                                </div>
+                                <div className="summary-card summary-completadas">
+                                    <div className="summary-icon">✓</div>
+                                    <div className="summary-value">{completadasCount}</div>
+                                    <div className="summary-label">Tareas completadas</div>
+                                </div>
+                                <div className="summary-card summary-pendientes">
+                                    <div className="summary-icon">⏱️</div>
+                                    <div className="summary-value">{pendientesCount}</div>
+                                    <div className="summary-label">Tareas pendientes</div>
                                 </div>
                             </div>
-                            <div style={{ marginTop: '10px', display: 'flex', gap: '10px' }}>
-                                <button onClick={handleApplyFilters} className="btn-premium">Aplicar Filtros</button>
-                                <button onClick={handleClearFilters} className="btn-ghost">Limpiar Filtros</button>
+
+                            <div className="charts-grid">
+                                <div className="chart-card">
+                                    <h4>Por Categoría</h4>
+                                    <div className="category-list">
+                                        {categoriasArray.map(([cat, count]) => {
+                                            const pct = totalTareas > 0 ? Math.round((count / totalTareas) * 100) : 0;
+                                            return (
+                                                <div key={cat} className="category-item">
+                                                    <span className="category-name">{cat}</span>
+                                                    <div className="category-bar-container" aria-hidden>
+                                                        <div 
+                                                            className="category-bar" 
+                                                            style={{ width: `${pct}%` }}
+                                                        ></div>
+                                                    </div>
+                                                    <span className="category-count">{count}/{totalTareas}</span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="chart-card">
+                                    <h4>Por Prioridad</h4>
+                                    <div className="priority-list">
+                                        <div className="priority-item">
+                                            <span className="priority-name">Prioridad Alta</span>
+                                            <div className="priority-bar-container">
+                                                <div 
+                                                    className="priority-bar priority-bar-alta" 
+                                                    style={{ width: `${totalTareas > 0 ? (porPrioridadFinal.alta / totalTareas) * 100 : 0}%` }}
+                                                ></div>
+                                            </div>
+                                            <span className="priority-count">{porPrioridadFinal.alta}/{totalTareas}</span>
+                                        </div>
+                                        <div className="priority-item">
+                                            <span className="priority-name">Prioridad Media</span>
+                                            <div className="priority-bar-container">
+                                                <div 
+                                                    className="priority-bar priority-bar-media" 
+                                                    style={{ width: `${totalTareas > 0 ? (porPrioridadFinal.media / totalTareas) * 100 : 0}%` }}
+                                                ></div>
+                                            </div>
+                                            <span className="priority-count">{porPrioridadFinal.media}/{totalTareas}</span>
+                                        </div>
+                                        <div className="priority-item">
+                                            <span className="priority-name">Prioridad Baja</span>
+                                            <div className="priority-bar-container">
+                                                <div 
+                                                    className="priority-bar priority-bar-baja" 
+                                                    style={{ width: `${totalTareas > 0 ? (porPrioridadFinal.baja / totalTareas) * 100 : 0}%` }}
+                                                ></div>
+                                            </div>
+                                            <span className="priority-count">{porPrioridadFinal.baja}/{totalTareas}</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        {/* --- Fin Sección de Filtros --- */}
+                    )}
 
-                        <form onSubmit={handleCreateOrUpdate} style={{ marginTop: 12 }}>
-                            <label>Título</label>
-                            <input value={form.titulo} onChange={e => setForm({ ...form, titulo: e.target.value })} required />
-                            <label>Descripción</label>
-                            <textarea value={form.descripcion} onChange={e => setForm({ ...form, descripcion: e.target.value })} />
-                            <label>Fecha vencimiento</label>
-                            <input type="date" value={form.fecha_vencimiento || ''} onChange={e => setForm({ ...form, fecha_vencimiento: e.target.value })} required />
-
-                            <label>Prioridad</label>
-                            <select value={form.prioridad} onChange={e => setForm({ ...form, prioridad: e.target.value })}>
-                                <option value="baja">baja</option>
-                                <option value="media">media</option>
-                                <option value="alta">alta</option>
-                            </select>
-
-                            {/* Solo mostramos el selector de estado si estamos editando */}
-                            {editingId && (
-                                <>
-                                    <label>Estado</label>
-                                    <select value={form.estado || 'Pendiente'} onChange={e => setForm({ ...form, estado: e.target.value })}>
-                                        <option value="Pendiente">Pendiente</option>
-                                        <option value="EnProgreso">EnProgreso</option>
-                                        <option value="EnEspera">EnEspera</option>
-                                        <option value="Completado">Completado</option>
-                                    </select>
-                                </>
-                            )}
-
-                            <label>Comentario</label>
-                            <textarea value={form.comentario} onChange={e => setForm({ ...form, comentario: e.target.value })} />
-                            <label>Sala ID (opcional)</label>
-                            <input value={form.sala_id} onChange={e => setForm({ ...form, sala_id: e.target.value })} />
-
-                            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                                <button type="submit" className={editingId ? "btn-secondary" : "btn-premium"}>{editingId ? 'Guardar cambios' : 'Crear tarea'}</button>
-                                {editingId && <button type="button" className="btn-ghost" onClick={() => {
-                                    setEditingId(null);
-                                    setForm({ titulo: '', descripcion: '', fecha_vencimiento: '', prioridad: 'baja', comentario: '', sala_id: '' });
-                                }}>Cancelar</button>}
-                            </div>
-                        </form>
-
-                        {loading ? (
-                            <div style={{ marginTop: 12 }}>Cargando tareas...</div>
-                        ) : (
-                            <table className="table" style={{ marginTop: 12 }}>
-                                <thead>
-                                    <tr>
-                                        <th>Título</th>
-                                        <th>Estado</th>
-                                        <th>Prioridad</th>
-                                        <th>Vence</th>
-                                        <th>Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {safeTareas.map(t => (
-                                        <tr key={t.id_tarea}>
-                                            <td>{t.titulo}</td>
-                                            <td>{t.estado}</td>
-                                            <td>{t.prioridad}</td>
-                                            <td>{t.fecha_vencimiento || '-'}</td>
-                                            <td>
-                                                <button className="btn-secondary" onClick={() => startEdit(t)}>Editar</button>
-                                                <button className="btn-danger" onClick={() => handleDelete(t.id_tarea)} style={{ marginLeft: 8 }}>Eliminar</button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        )}
-
-                        {error && <div className="error-message" style={{ marginTop: 12, color: 'crimson', whiteSpace: 'pre-wrap' }}>{error}</div>}
-                    </div>
+                    {error && <div className="error-message">{error}</div>}
                 </div>
 
-                {/* --- Sección de estadísticas (sin cambios) --- */}
-                <div className="dashboard-right">
-                    <div className="card">
-                        <h3>Resumen</h3>
-                        {stats ? (
-                            <div>
-                                <div className="metrics-row">
-                                    <div className="metric"><small>Total tareas</small><div className="value">{safeStats.total ?? 0}</div></div>
-                                    <div className="metric"><small>Pendientes</small><div className="value">{safeStats.pendientes ?? 0}</div></div>
-                                    <div className="metric"><small>Completadas</small><div className="value">{safeStats.completadas ?? 0}</div></div>
-                                </div>
+                {/* Right Sidebar - Stats (solo visible en modo tareas) */}
+                {viewMode === 'tareas' && (
+                    <div className="stats-sidebar">
 
-                                <div className="chart-wrap" style={{ marginBottom: 12 }}>
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie
-                                                data={[
-                                                    { name: 'Pendientes', value: safeStats.pendientes || 0 },
-                                                    { name: 'En Progreso', value: safeStats.en_progreso || 0 },
-                                                    { name: 'En Espera', value: safeStats.en_espera || 0 },
-                                                    { name: 'Completadas', value: safeStats.completadas || 0 }
-                                                ]}
-                                                dataKey="value"
-                                                nameKey="name"
-                                                outerRadius={70}
-                                                isAnimationActive={true}
-                                                animationDuration={800}
-                                            >
-                                                {['Pendientes', 'EnProgreso', 'EnEspera', 'Completadas'].map((k, i) => (
-                                                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                                                ))}
-                                            </Pie>
-                                            <Tooltip />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                </div>
-
-                                <h4>Por prioridad</h4>
-                                <ResponsiveContainer width="100%" height={120}>
-                                    <BarChart data={[
-                                        { name: 'alta', value: porPrioridad.alta || 0 },
-                                        { name: 'media', value: porPrioridad.media || 0 },
-                                        { name: 'baja', value: porPrioridad.baja || 0 }
-                                    ]} isAnimationActive={true} animationDuration={700}>
-                                        <XAxis dataKey="name" />
-                                        <YAxis />
-                                        <Tooltip />
-                                        <Bar dataKey="value" fill="#8884d8" />
-                                    </BarChart>
-                                </ResponsiveContainer>
-
-                                <h4 style={{ marginTop: 12 }}>Por estado y prioridad</h4>
-                                <ResponsiveContainer width="100%" height={160}>
-                                    <BarChart data={groupedData} margin={{ left: 8, right: 8 }} isAnimationActive={true} animationDuration={700}>
-                                        <XAxis dataKey="estado" />
-                                        <YAxis allowDecimals={false} />
-                                        <Tooltip />
-                                        <Bar dataKey="alta" stackId="a" fill="#ef4444" />
-                                        <Bar dataKey="media" stackId="a" fill="#f59e0b" />
-                                        <Bar dataKey="baja" stackId="a" fill="#60a5fa" />
-                                    </BarChart>
-                                </ResponsiveContainer>
-
-                                <h4 style={{ marginTop: 12 }}>Tareas (por estado/prioridad) — colores por tarea</h4>
-                                <div style={{ maxHeight: 220, overflowY: 'auto', paddingRight: 8 }}>
-                                    <ResponsiveContainer width="100%" height={Math.min(320, taskBars.length * 28)}>
-                                        <BarChart layout="vertical" data={taskBars} margin={{ left: 8, right: 24 }} isAnimationActive={true} animationDuration={600}>
-                                            <XAxis type="number" hide domain={[0, 1]} />
-                                            <YAxis dataKey="titulo" type="category" width={140} tick={{ fontSize: 12 }} />
-                                            <Tooltip />
-                                            <Bar dataKey="count">
-                                                {taskBars.map((t, i) => (<Cell key={t.id} fill={t.color} />))}
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </div>
-
-                                <h4 style={{ marginTop: 12 }}>Actividad mensual</h4>
-                                <div className="chart-wrap">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <LineChart data={monthlyData.map(m => ({ name: `${m.month}/${m.year}`, creadas: m.creadas || 0, completadas: m.completadas || 0 }))}>
-                                            <XAxis dataKey="name" />
-                                            <YAxis />
-                                            <Tooltip />
-                                            <Line type="monotone" dataKey="creadas" stroke="#82ca9d" />
-                                            <Line type="monotone" dataKey="completadas" stroke="#8884d8" />
-                                        </LineChart>
-                                    </ResponsiveContainer>
-                                </div>
-
-                                <h4 style={{ marginTop: 12 }}>Tareas recientes</h4>
-                                <div className="recent-list">
-                                    {recientesData.map(r => (
-                                        <div className="recent-item" key={r.id_tarea}>
-                                            <div style={{ fontWeight: 700 }}>{r.titulo}</div>
-                                            <div className="muted">{r.estado} • {r.prioridad} • {r.fecha_vencimiento || 'sin fecha'}</div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <div style={{ marginTop: 8 }}>
-                                    <div>Total: {safeStats.total ?? 0}</div>
-                                    <div>Vencidas: {safeStats.vencidas ?? 0}</div>
-                                    <div>Hoy: {safeStats.hoy ?? 0}</div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div>Cargando estadísticas...</div>
-                        )}
                     </div>
-                </div>
+                )}
+            </div>
+
+            {/* Modal de nueva tarea */}
+            <TaskModal 
+                open={showNewTaskModal} 
+                onClose={() => {
+                    setShowNewTaskModal(false);
+                    setEditingTask(null);
+                }} 
+                onCreated={handleNewTaskCreated}
+                initialTask={editingTask}
+                editingId={editingTask?.id_tarea}
+            />
             </div>
         </div>
     );

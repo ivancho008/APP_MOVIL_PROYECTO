@@ -38,7 +38,7 @@ const Meditacion = safeLazy(() => import('./pages/Meditacion'));
 const Pomodoro = safeLazy(() => import('./pages/Pomodoro'));
 const Tecnicas = safeLazy(() => import('./pages/Tecnicas'));
 const Recompensas = safeLazy(() => import('./pages/Recompensas'));
-const SesionGrupal = safeLazy(() => import('./pages/SesionGrupal'));
+const SesionGrupal = safeLazy(() => import('./pages/SesionGrupal2'));
 const Tareas = safeLazy(() => import('./pages/Tareas'));
 const SesionesTareas = safeLazy(() => import('./pages/SesionesTareas'));
 const AdminPanel = safeLazy(() => import('./pages/AdminPanel'));
@@ -54,7 +54,19 @@ import PrivateRoute from './components/PrivateRoute';
 import PublicRoute from './components/PublicRoute';
 
 // Servicios de autenticación
-import { logout as doLogout, getUsuario } from './services/auth';
+import { logout as doLogout, getUsuario, getToken } from './services/auth';
+import api from './services/api';
+
+// On app start, rehydrate Authorization header from stored token so that
+// reloads don't log out the user. If no token exists, nothing changes.
+try {
+  const t = getToken();
+  if (t && api && api.defaults && api.defaults.headers) {
+    api.defaults.headers.common['Authorization'] = `Bearer ${t}`;
+  }
+} catch (e) {
+  // ignore (non-browser env or missing service)
+}
 
 export default function App() {
   const [loadingApp, setLoadingApp] = useState(true);
@@ -82,6 +94,14 @@ export default function App() {
     }
   }, [theme]);
 
+  // ALSO set the attribute synchronously to avoid a visual flash when
+  // navigating between routes (prevents temporary fallback styles).
+  try {
+    if (typeof document !== 'undefined' && theme) document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) {
+    /* ignore in non-browser env */
+  }
+
   // Loader seguro con tiempo máximo
   useEffect(() => {
     let isMounted = true;
@@ -106,6 +126,7 @@ export default function App() {
   }, []);
 
   const nav = useNavigate();
+  const [flashMessage, setFlashMessage] = useState('');
 
   const openAuth = (mode = 'login') => { 
     setAuthMode(mode); 
@@ -122,7 +143,8 @@ export default function App() {
       nav('/', { replace: true });
     } catch (e) {
       console.error('Error en logout:', e);
-      window.location.href = '/';
+      // Evitar recargar la página; mostrar mensaje en su lugar
+      setFlashMessage('Error al cerrar sesión. Intenta nuevamente.');
     }
   };
 
@@ -158,9 +180,10 @@ export default function App() {
         }
       } catch (e) {
         console.error('Error verificando autenticación:', e);
-        doLogout();
+        // Evitar recargar la página: limpiar estado y mostrar mensaje
+        try { doLogout(); } catch (err) { console.error(err); }
         setUsuario(null);
-        window.location.href = '/';
+        setFlashMessage('Se produjo un error verificando tu sesión. Por favor, vuelve a iniciar sesión.');
       }
     };
 
@@ -176,6 +199,24 @@ export default function App() {
 
       {!loadingApp && (
         <>
+          {flashMessage && (
+            <div style={{
+              position: 'fixed',
+              top: 12,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              background: '#fff7ed',
+              border: '1px solid #f59e0b',
+              color: '#92400e',
+              padding: '10px 16px',
+              borderRadius: 8,
+              zIndex: 3000,
+              boxShadow: '0 6px 20px rgba(15,23,42,0.08)'
+            }}>
+              <span style={{ marginRight: 12 }}>{flashMessage}</span>
+              <button onClick={() => setFlashMessage('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+            </div>
+          )}
           <Suspense fallback={
             <div style={{ height: '60px', backgroundColor: '#f8fafc' }}></div>
           }>
@@ -198,6 +239,7 @@ export default function App() {
 
           <main className="main-with-sidebar" style={{ 
             minHeight: 'calc(100vh - 60px - 150px)', 
+            paddingTop: '24px',
             paddingBottom: '40px'
           }}>
             <Suspense fallback={
@@ -243,7 +285,9 @@ export default function App() {
                 <Route path="/login" element={<Navigate to="/" replace />} />
                 <Route path="/register" element={<Navigate to="/" replace />} />
                 <Route path="/tecnicas" element={
-                  <Tecnicas />
+                  <PublicRoute>
+                    <Tecnicas />
+                  </PublicRoute>
                 } />
                 
                 {/* Páginas privadas */}

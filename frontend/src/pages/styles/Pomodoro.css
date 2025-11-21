@@ -839,6 +839,32 @@
     color: #9ca3af;
 }
 
+/* ----- Strong override: dark detail pills for midnight ----- */
+/* Place at the end to ensure it overrides earlier white rules */
+.pomodoro-app[data-theme="midnight"] .detail-pill {
+    background: var(--bg-secondary, #0b1226) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255,255,255,0.06) !important;
+    box-shadow: 0 12px 36px rgba(2,6,23,0.66) !important;
+}
+
+.pomodoro-app[data-theme="midnight"] .detail-pill .time-value {
+    color: #ffffff !important;
+    font-weight: 900 !important;
+}
+
+.pomodoro-app[data-theme="midnight"] .detail-pill .muted {
+    color: rgba(255,255,255,0.72) !important;
+}
+
+/* tone down the white 'benefit' patches but keep contrast */
+.pomodoro-app[data-theme="midnight"] .benefit {
+    background: rgba(255,255,255,0.03) !important;
+    color: #e5e7eb !important;
+    border: 1px solid rgba(255,255,255,0.04) !important;
+}
+
+
 .trend-row {
     display: flex;
     gap: 16px;

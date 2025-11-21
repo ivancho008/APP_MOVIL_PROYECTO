@@ -1,12 +1,13 @@
 //codigo 1 
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Heart, Clock, Calendar, Zap, Star, Trophy, Play } from 'lucide-react';
+import { Heart, Clock, Calendar, Zap, Star, Trophy, Play, Droplet } from 'lucide-react';
 import cfg from '../services/config';
 import api from '../services/api';
-import { getUsuario, logout, getToken, saveUsuario } from '../services/auth';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, LineChart, Line, AreaChart, Area, CartesianGrid, Legend } from 'recharts';
+import { getUsuario, logout, getToken, saveUsuario, getDisplayName } from '../services/auth';
+import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, LineChart, Line, AreaChart, Area, CartesianGrid, Legend } from 'recharts';
 import '../pages/styles/HomePageLogueado.css';
+import Tooltip from '../components/Tooltip';
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
 
@@ -40,6 +41,7 @@ export default function HomePageLogueado() {
     const [savingHabits, setSavingHabits] = useState(false);
     const [habitSaveError, setHabitSaveError] = useState('');
     const [habitSaveSuccess, setHabitSaveSuccess] = useState('');
+    const [habitDelta, setHabitDelta] = useState({ agua: 0, meditacion: 0, lectura: 0, ejercicio: 0 });
 
     // Estados adicionales que venían del HomePage original
     const [proximasTareas, setProximasTareas] = useState([]);
@@ -57,15 +59,15 @@ export default function HomePageLogueado() {
     const getTecnicaColor = (tecnica) => {
         const lower = tecnica?.toLowerCase() || '';
         if (lower.includes('meditacion') || lower.includes('meditación')) return '#f3e8ff';
-        if (lower.includes('pomodoro')) return '#dbeafe';
-        return '#fef3f9';
+        if (lower.includes('pomodoro')) return 'var(--tech-pomodoro-bg)';
+        return 'var(--tech-default-bg)';
     };
 
     const getTecnicaTextColor = (tecnica) => {
         const lower = tecnica?.toLowerCase() || '';
         if (lower.includes('meditacion') || lower.includes('meditación')) return '#7e22ce';
-        if (lower.includes('pomodoro')) return '#1e40af';
-        return '#9333ea';
+        if (lower.includes('pomodoro')) return 'var(--tech-pomodoro-text)';
+        return 'var(--tech-default-text)';
     };
 
     const getPrioridadColor = (prioridad) => {
@@ -95,23 +97,52 @@ export default function HomePageLogueado() {
     function formatDateIsoToDisplay(dateStr) {
         if (!dateStr) return '';
         try {
-            const d = new Date(dateStr);
+            const timeZone = 'America/Bogota';
+            let d;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+                const [y, m, day] = dateStr.split('-').map(Number);
+                d = new Date(Date.UTC(y, m - 1, day, 12, 0, 0));
+            } else {
+                d = new Date(dateStr);
+            }
             if (isNaN(d)) return dateStr.slice(0,10);
-            const today = new Date();
-            const isToday = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
-            if (isToday) return 'Hoy';
-            const dd = String(d.getDate()).padStart(2, '0');
-            const mm = String(d.getMonth() + 1).padStart(2, '0');
-            const yyyy = d.getFullYear();
-            return `${dd}/${mm}/${yyyy}`;
+
+            const fmt = new Intl.DateTimeFormat('es-CO', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+            const parts = fmt.formatToParts(d).reduce((acc, p) => (acc[p.type] = p.value, acc), {});
+            const dd = parts.day || '';
+            const mm = parts.month || '';
+            const yyyy = parts.year || '';
+            const hh = parts.hour || '00';
+            const min = parts.minute || '00';
+
+            const nowParts = new Intl.DateTimeFormat('es-CO', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((acc, p) => (acc[p.type] = p.value, acc), {});
+            const isToday = nowParts.year === yyyy && nowParts.month === mm && nowParts.day === dd;
+            if (isToday) return `Hoy ${hh}:${min}`;
+            return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
         } catch (e) { return dateStr.slice(0,10); }
+    }
+
+    // Devuelve la fecha de creación de una tarea, probando varias claves posibles
+    function getCreatedDateDisplay(t) {
+        if (!t) return '';
+        const candidates = [
+            t.created_at, t.createdAt, t.fecha_creacion, t.fecha_creado, t.creado_en, t.inserted_at, t.created
+        ];
+        for (const c of candidates) {
+            if (c) {
+                const v = formatDateIsoToDisplay(c);
+                if (v) return v;
+            }
+        }
+        return '';
     }
 
     // ----------------- Fetchers (combinando lo que venía en ambos archivos) -----------------
     useEffect(() => {
-    fetchAll();
-    if (getToken()) fetchStats();
-    if (getToken()) fetchSessionsAndProgreso();
+        fetchAll();
+        if (getToken()) fetchStats();
+        if (getToken()) fetchMoodHistory();
+        if (getToken()) fetchSessionsAndProgreso();
 
         let intervalId = null;
         if (getToken()) {
@@ -122,7 +153,18 @@ export default function HomePageLogueado() {
         return () => { if (intervalId) clearInterval(intervalId); };
     }, []);
 
-    // fetchMoodHistory eliminado porque el endpoint no existe en backend
+    async function fetchMoodHistory(days = 14) {
+        try {
+            const res = await api.get(cfg.paths.estadoAnimoHistory + `?days=${days}`);
+            const hist = res.data?.history || [];
+            const chart = hist.map(h => ({ date: h.date.slice(5), avg: h.avg }));
+            setMoodHistory(chart);
+        } catch (e) {
+            console.error('Error cargando historial de estado de ánimo', e);
+            setMoodHistory([]);
+            setError(prev => prev || 'No se pudo cargar historial de estado de ánimo');
+        }
+    }
 
     async function fetchAll() {
         setLoading(true);
@@ -144,7 +186,19 @@ export default function HomePageLogueado() {
     async function fetchStats() {
         try {
             const res = await api.get(cfg.paths.estadisticas);
-            setStats(res.data);
+            // Merge server stats with any saved user preferencias (habits) stored in /auth/me
+            let merged = res.data || {};
+            try {
+                const localUser = getUsuario();
+                const userHab = localUser?.preferencias?.habitos;
+                if (userHab) {
+                    // Keep server 'habits' but expose a 'habitos' object with user's configured targets
+                    merged = { ...(merged || {}), habitos: { ...(merged.habitos || {}), ...(userHab || {}) } };
+                }
+            } catch (e) { /* ignore */ }
+            setStats(merged);
+            // limpiar deltas locales una vez que tenemos datos autoritativos del servidor
+            setHabitDelta({ agua: 0, meditacion: 0, lectura: 0, ejercicio: 0 });
         } catch (e) {
             if (e?.response?.status === 401) return;
             console.error(e);
@@ -334,15 +388,15 @@ export default function HomePageLogueado() {
         return (
         <div
         style={{
-            background: '#7C3AED', // color morado pedido
-            border: '1px solid #E5E7EB',
+            background: 'var(--primary-purple-vibrant)',
+            border: '1px solid var(--border-default)',
             padding: 8,
             borderRadius: 6,
             boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
         }}
         >
         <div style={{ fontWeight: 700, marginBottom: 4 }}>{p.name}</div>
-        <div style={{ fontSize: 13, color: '#374151' }}>
+        <div style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>
             {p.pct}% • {p.count} registro{p.count !== 1 ? 's' : ''}
         </div>
         </div>
@@ -353,6 +407,7 @@ export default function HomePageLogueado() {
     const orderedMoodData = [];
     preferredOrder.forEach(name => { moodData.forEach(m => { if ((m.name || '').toString().toLowerCase() === name.toLowerCase()) orderedMoodData.push(m); }); });
     moodData.forEach(m => { if (!orderedMoodData.includes(m)) orderedMoodData.push(m); });
+    const dominantMood = orderedMoodData.length ? orderedMoodData[0] : (moodData.length ? moodData[0] : null);
 
     // StatCard, formatters, habits helpers, saveHabits are kept from the snippet
     function formatMinutesToHuman(v) {
@@ -364,6 +419,19 @@ export default function HomePageLogueado() {
         const m = minutes % 60;
         if (h > 0) return `${h}h ${m}m`;
         return `${m}m`;
+    }
+
+    function formatTimeToHuman(t) {
+        if (!t) return '';
+        try {
+            // expect 'HH:MM' (24h)
+            const parts = ('' + t).split(':');
+            if (parts.length < 2) return t;
+            let hh = Number(parts[0]); const mm = parts[1];
+            const ampm = hh >= 12 ? 'p.m.' : 'a.m.';
+            hh = hh % 12 || 12;
+            return `${String(hh).padStart(2,'0')}:${mm} ${ampm}`;
+        } catch (e) { return t; }
     }
 
     function computePercentFromMinutes(value, goalMinutes) {
@@ -414,7 +482,7 @@ export default function HomePageLogueado() {
     }
 
     function openHabitsModal() {
-        const fromStats = (safeStats && (safeStats.habitos || safeStats.habits || safeStats.habits_config || safeStats.habitos_config)) || {};
+        const fromStats = (safeStats && (safeStats.habitos || safeStats.habits || safeStats.habits_config || safeStats.habitos_config)) || (getUsuario()?.preferencias?.habitos) || {};
         setHabitForm({
             madrugar: fromStats.madrugar_hora || fromStats.madrugar || habitForm.madrugar || '06:00',
             ejercicio_min: fromStats.ejercicio_minutos || fromStats.ejercicio_min || habitForm.ejercicio_min || 30,
@@ -426,10 +494,34 @@ export default function HomePageLogueado() {
 
     function closeHabitsModal() { setHabitsModalOpen(false); }
 
+    async function savePreferences(preferencesPayload) {
+        // helper to persist preferencias via available user endpoints
+        if (!usuario || !usuario.id) { throw new Error('No hay usuario válido para guardar la configuración.'); }
+        const possibleId = usuario?.id || usuario?.usuario_id || usuario?.id_usuario || usuario?.uuid || usuario?._id;
+        if (!possibleId) throw new Error('No se encontró id de usuario en el cliente.');
+        const userUrl = (typeof cfg.paths.usuarioById === 'function') ? cfg.paths.usuarioById(possibleId) : `/usuarios/${possibleId}`;
+        let res;
+        try {
+            try { res = await api.put(userUrl, { preferencias: preferencesPayload }); }
+            catch (errPut) {
+                try { res = await api.patch(userUrl, { preferencias: preferencesPayload }); }
+                catch (errPatch) {
+                    const prefUrl = `/usuarios/${possibleId}/preferencias`;
+                    res = await api.put(prefUrl, preferencesPayload);
+                }
+            }
+        } catch (e) {
+            throw e;
+        }
+        try { const me = await api.get(cfg.paths.me); if (me && me.data) { try { saveUsuario(me.data); } catch (e) { console.warn('No se pudo guardar usuario localmente', e); } } }
+        catch (e) { console.debug('GET /auth/me falló:', e?.response?.status || e?.message); }
+        return res;
+    }
+
     async function saveHabits() {
         if (!usuario || !usuario.id) { setError('No hay usuario válido para guardar la configuración.'); return; }
         setSavingHabits(true); setError(''); setHabitSaveError(''); setHabitSaveSuccess('');
-        try {
+        try { 
             const payload = { preferencias: { habitos: {
                 madrugar_hora: habitForm.madrugar,
                 ejercicio_minutos: Number(habitForm.ejercicio_min) || 0,
@@ -438,21 +530,21 @@ export default function HomePageLogueado() {
             } } };
             const possibleId = usuario?.id || usuario?.usuario_id || usuario?.id_usuario || usuario?.uuid || usuario?._id;
             if (!possibleId) throw new Error('No se encontró id de usuario en el cliente.');
-            let res;
-            const userUrl = (typeof cfg.paths.usuarioById === 'function') ? cfg.paths.usuarioById(possibleId) : `/usuarios/${possibleId}`;
-            try { res = await api.put(userUrl, payload); }
-            catch (errPut) {
-                try { res = await api.patch(userUrl, payload); }
-                catch (errPatch) {
-                    const prefUrl = `/usuarios/${possibleId}/preferencias`;
-                    res = await api.put(prefUrl, payload.preferencias || payload);
-                }
-            }
-            try { const me = await api.get(cfg.paths.me); if (me && me.data) { try { saveUsuario(me.data); } catch (e) { console.warn('No se pudo guardar usuario localmente', e); } } }
-            catch (e) { console.debug('GET /auth/me falló:', e?.response?.status || e?.message); }
+            // persist preferences
+            await savePreferences(payload.preferencias || payload);
+
+            // Actualización optimista: actualizar el estado local de stats con los nuevos hábitos
+            try {
+                const existing = stats || {};
+                const oldHab = existing.habitos || existing.habits || existing.habits_config || {};
+                const newHab = { ...oldHab, ...(payload.preferencias?.habitos || {}) };
+                setStats(prev => ({ ...(prev || {}), habitos: newHab }));
+            } catch (e) { /* ignore optimistic merge errors */ }
+
             await fetchStats(); setHabitSaveSuccess('Guardado correctamente'); setSavingHabits(false);
-            setTimeout(() => { setHabitsModalOpen(false); setHabitSaveSuccess(''); }, 900);
-            return res;
+            // cerrar modal inmediatamente al confirmar guardado
+            setHabitsModalOpen(false); setHabitSaveSuccess('');
+            return true;
         } catch (e) {
             console.error('Error guardando hábitos', e);
             const serverMsg = e.response?.data?.message || e.response?.data?.error || JSON.stringify(e.response?.data) || e.message || 'error';
@@ -460,18 +552,104 @@ export default function HomePageLogueado() {
         }
     }
 
+    async function markHabitToday(type) {
+        // type: 'agua' | 'meditacion' | 'lectura' | 'ejercicio'
+        // assumptions: increments by sensible defaults (agua: +1 vaso, meditacion: +5min, lectura: +5p, ejercicio: +10min)
+        const incMap = { agua: 1, meditacion: 5, lectura: 5, ejercicio: 10 };
+        const fieldMap = { agua: 'agua_vasos_hoy', meditacion: 'meditacion_minutos_hoy', lectura: 'lectura_paginas_hoy', ejercicio: 'ejercicio_minutos_hoy' };
+        const delta = incMap[type] || 1;
+        const field = fieldMap[type];
+        try {
+            // increment local delta immediately so UI grows per click even if backend is slow/fails
+            const deltaLocalKey = type === 'agua' ? 'agua' : type === 'meditacion' ? 'meditacion' : type === 'lectura' ? 'lectura' : 'ejercicio';
+            setHabitDelta(prev => ({ ...prev, [deltaLocalKey]: (prev[deltaLocalKey] || 0) + delta }));
+
+            const existingHab = (stats && (stats.habitos || stats.habits || stats.habits_config || stats.habitos_config)) || {};
+            const current = Number(existingHab[field] || existingHab[type + '_hoy'] || 0);
+            const objetivoKey = (type === 'agua') ? 'agua_vasos' : (type === 'lectura' ? 'lectura_paginas' : (type === 'ejercicio' ? 'ejercicio_minutos' : (type === 'meditacion' ? 'meditacion_minutos' : null)));
+            const objetivo = Number(existingHab[objetivoKey] || existingHab[type + '_objetivo'] || 0);
+            let nuevo = current + delta;
+
+            // If objetivo is defined and we reached or exceeded it, show full bar then reset to 0
+            if (objetivo > 0 && nuevo >= objetivo) {
+                // show full bar optimistically
+                setStats(prev => {
+                    const prevHab = (prev && (prev.habitos || prev.habits || prev.habits_config || {})) || {};
+                    const newHab = { ...prevHab, [field]: objetivo };
+                    return { ...(prev || {}), habitos: newHab };
+                });
+
+                // persist the 'full' state briefly so server sees it (optional)
+                try {
+                    const prefsFull = { ...(getUsuario()?.preferencias || {}), habitos: { ...(getUsuario()?.preferencias?.habitos || {}), [field]: objetivo } };
+                    await savePreferences(prefsFull);
+                } catch (e) {
+                    console.debug('No se pudo persistir estado full antes del reset', e?.message || e);
+                }
+
+                // wait a moment so user sees the 100% fill animation
+                await new Promise(r => setTimeout(r, 700));
+
+                // reset to 0 visually
+                nuevo = 0;
+                setStats(prev => {
+                    const prevHab = (prev && (prev.habitos || prev.habits || prev.habits_config || {})) || {};
+                    const newHab = { ...prevHab, [field]: nuevo };
+                    return { ...(prev || {}), habitos: newHab };
+                });
+
+                // persist the reset so it survives reloads
+                try {
+                    const prefsReset = { ...(getUsuario()?.preferencias || {}), habitos: { ...(getUsuario()?.preferencias?.habitos || {}), [field]: nuevo } };
+                    await savePreferences(prefsReset);
+                } catch (e) { console.error('Error al persistir reinicio de hábito', e); }
+
+                // refresh authoritative stats
+                await fetchStats();
+                return;
+            }
+
+            // normal optimistic update (didn't reach objective yet)
+            setStats(prev => {
+                const prevHab = (prev && (prev.habitos || prev.habits || prev.habits_config || {})) || {};
+                const newHab = { ...prevHab, [field]: nuevo };
+                return { ...(prev || {}), habitos: newHab };
+            });
+
+            // persist into preferencias so it survives reloads
+            const prefsPayload = { ...(getUsuario()?.preferencias || {}), habitos: { ...(getUsuario()?.preferencias?.habitos || {}), [field]: nuevo } };
+            await savePreferences(prefsPayload);
+            // refresh authoritative stats
+            await fetchStats();
+        } catch (e) {
+            console.error('Error marcando hábito hoy', e);
+        }
+    }
+
     // ----------------- UI del WellnessDashboard (contenido tal cual del snippet) -----------------
     // greeting / displayName
     function getGreeting() {
         try {
-            const hour = new Date().getHours();
+            // Use Colombia time for greeting
+            const tz = 'America/Bogota';
+            const parts = new Intl.DateTimeFormat('es-CO', { timeZone: tz, hour: '2-digit', hour12: false }).formatToParts(new Date()).reduce((acc, p) => (acc[p.type] = p.value, acc), {});
+            const hour = Number(parts.hour || new Date().getHours());
             if (hour >= 6 && hour < 12) return '¡Buenos días';
             if (hour >= 12 && hour < 19) return '¡Buenas tardes';
             return '¡Buenas noches';
         } catch (e) { return '¡Hola'; }
     }
-    const displayName = usuario?.nombre || usuario?.nombre_completo || usuario?.Username || usuario?.name || 'Usuario';
-    const greeting = getGreeting();
+    const displayName = getDisplayName(usuario) || 'Usuario';
+    const [greeting, setGreeting] = useState(getGreeting());
+
+    // Recalcula el saludo cada minuto para que cambie dinámicamente si la página queda abierta
+    useEffect(() => {
+        const tick = () => setGreeting(getGreeting());
+        const id = setInterval(tick, 60 * 1000);
+        // también forzamos una comprobación inmediata por si se cargó justo en el cambio de hora
+        const timeout = setTimeout(tick, 500);
+        return () => { clearInterval(id); clearTimeout(timeout); };
+    }, []);
 
     const streakActivities = (() => {
         if (!safeStats) return 0;
@@ -520,7 +698,7 @@ export default function HomePageLogueado() {
                             <p className="header-subtitle">Tu bienestar mental es nuestra prioridad. Aquí tienes tu resumen del día.</p>
                             <div className="header-buttons">
                                 
-                                <button className="btn-header">📅 Ver agenda</button>
+                                
                                 <button onClick={() => navigate('/tareas')} className="btn-header">➕ {editingId ? 'Editar tarea' : 'Crear tarea'}</button>
                             </div>
                         </div>
@@ -572,7 +750,7 @@ export default function HomePageLogueado() {
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2FF" />
                                     <XAxis dataKey="name" tick={{ fill: '#6B7280' }} />
                                     <YAxis tick={{ fill: '#9CA3AF' }} />
-                                    <Tooltip />
+                                    <RechartsTooltip />
                                     {selectedMetric === 'conexion' && (<Area type="monotone" dataKey="conexion" stroke="none" fill="url(#colorPurple)" fillOpacity={1} />)}
                                     {selectedMetric === 'meditacion' && (<Area type="monotone" dataKey="meditacion" stroke="none" fill="url(#colorPink)" fillOpacity={1} />)}
                                     {selectedMetric === 'tareas' && (<Area type="monotone" dataKey="tareas" stroke="none" fill="url(#colorBlue)" fillOpacity={1} />)}
@@ -583,24 +761,60 @@ export default function HomePageLogueado() {
 
                     <div className="chart-card">
                         <h2 className="chart-title">Estado de Ánimo</h2>
-                        <div className="pie-chart-container" style={{flexDirection:'column',alignItems:'center'}}>
-                            <div style={{width: 220, height: 220}}>
-                                <PieChart width={220} height={220}>
-                                    <Pie data={moodData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3}>
-                                        {moodData.map((entry, index) => (<Cell key={`cell-${index}`} fill={entry.color} />))}
-                                    </Pie>
-                                    <Tooltip content={<CustomPieTooltip />} />
-                                </PieChart>
+                        <div className="pie-chart-container" style={{flexDirection:'column',alignItems:'center', position: 'relative'}}>
+                            <div style={{width: '100%', maxWidth: 280, height: 280, position: 'relative'}}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <PieChart>
+                                        <Pie
+                                            data={moodData}
+                                            dataKey="value"
+                                            nameKey="name"
+                                            cx="50%"
+                                            cy="50%"
+                                            innerRadius={85}
+                                            outerRadius={135}
+                                            paddingAngle={3}
+                                            cornerRadius={0}
+                                            startAngle={90}
+                                            endAngle={450}
+                                            stroke="white"
+                                            strokeWidth={4}
+                                        >
+                                            {moodData.map((entry, index) => {
+                                                const fill = entry.color || COLORS[index % COLORS.length];
+                                                return <Cell key={`cell-${index}`} fill={fill} />;
+                                            })}
+                                        </Pie>
+                                    </PieChart>
+                                </ResponsiveContainer>
+                                {/* Center content: emoji and dominant mood */}
+                                <div style={{position:'absolute', left:'50%', top:'50%', transform:'translate(-50%, -50%)', textAlign:'center', pointerEvents:'none'}}>
+                                    <div style={{fontSize: 48, lineHeight: 1, marginBottom: 4}}>
+                                        {dominantMood?.name === 'Excelente' ? '😊' : 
+                                         dominantMood?.name === 'Bien' ? '🙂' : 
+                                         dominantMood?.name === 'Regular' ? '😐' : 
+                                         dominantMood?.name === 'Bajo' ? '😔' : '🧘‍♀️'}
+                                    </div>
+                                    <div style={{fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', opacity: 0.9}}>
+                                        {dominantMood?.name || 'Estado'}
+                                    </div>
+                                    <div style={{fontSize: 24, fontWeight: 900, color: 'var(--text-primary)', marginTop: 2}}>
+                                        {dominantMood?.pct || 0}%
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <div className="mood-legend">
+                        <div className="mood-legend" style={{marginTop: '1.5rem'}}>
                             {orderedMoodData.map((m, i) => (
-                                <div className="legend-item" key={m.name} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'6px 0'}}>
-                                    <div style={{display:'flex',alignItems:'center',gap:10}}>
-                                        <div style={{width:10,height:10,borderRadius:999,background: m.color || COLORS[i % COLORS.length]}} />
-                                        <span className="legend-label">{m.name}</span>
+                                <div className="legend-item" key={m.name} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'8px 0', borderBottom: i < orderedMoodData.length - 1 ? '1px solid rgba(0,0,0,0.05)' : 'none'}}>
+                                    <div style={{display:'flex',alignItems:'center',gap:12}}>
+                                        <div style={{width:14,height:14,borderRadius:3,background: m.color || COLORS[i % COLORS.length], flexShrink: 0}} />
+                                        <span className="legend-label" style={{fontWeight: 600}}>{m.name}</span>
                                     </div>
-                                    <div style={{minWidth:36,textAlign:'right'}} className="legend-value">{m.pct}%</div>
+                                    <div style={{minWidth:50,textAlign:'right', display: 'flex', alignItems: 'center', gap: 8}}>
+                                        <span className="legend-value" style={{fontSize: '0.95rem', fontWeight: 700}}>{m.pct}%</span>
+                                        <span style={{fontSize: '0.8rem', color: 'var(--text-tertiary)', fontWeight: 500}}>({m.count})</span>
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -616,29 +830,33 @@ export default function HomePageLogueado() {
                             {/* Cards de hábitos: adaptables a theme via CSS */}
                             <div className="habit-item habit-card">
                                 <div className="habit-left">
-                                    <div className="habit-icon purple"><Zap className="w-5 h-5" /></div>
-                                    <div>
-                                        <div className="habit-name">Concentración</div>
-                                        <div className="habit-desc">Sesiones Pomodoro para mejorar foco</div>
-                                    </div>
-                                </div>
-                                <div className="habit-meta">
-                                    <div className="habit-progress"><div className="habit-progress-fill purple" style={{ width: '65%' }} /></div>
-                                    <div className="habit-stats">65% • 4 sesiones/sem</div>
-                                </div>
-                            </div>
+                                    <div className="habit-icon blue"><Droplet className="w-5 h-5" /></div>
 
-                            <div className="habit-item habit-card">
-                                <div className="habit-left">
-                                    <div className="habit-icon green"><Heart className="w-5 h-5" /></div>
                                     <div>
-                                        <div className="habit-name">Meditación</div>
-                                        <div className="habit-desc">Minutos diarios de meditación</div>
+                                        <div>
+                                            <div className="habit-name">Agua</div>
+                                            <div className="habit-desc">Vasos de agua diarios</div>
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="habit-meta">
-                                    <div className="habit-progress"><div className="habit-progress-fill green" style={{ width: '40%' }} /></div>
-                                    <div className="habit-stats">40% • 3 días esta semana</div>
+                                    {(() => {
+                                        const hc = safeStats && (safeStats.habitos || safeStats.habits || safeStats.habits_config || safeStats.habitos_config) || {};
+                                        const objetivoVasos = Number(hc.agua_vasos || hc.agua_objetivo || 8);
+                                        const vasosHoy = Number(hc.agua_vasos_hoy || hc.agua_hoy || hc.agua_vasos || 0) + (habitDelta.agua || 0);
+                                        const pct = objetivoVasos ? Math.min(100, Math.round((vasosHoy / objetivoVasos) * 100)) : 0;
+                                        return (
+                                            <>
+                                                <div className="habit-progress"><div className="habit-progress-fill blue" style={{ width: `${pct}%` }} /></div>
+                                                <div style={{display:'flex',gap:8,alignItems:'center'}}>
+                                                    <div className="habit-stats">{pct}% • {vasosHoy}/{objetivoVasos} vasos</div>
+                                                    <Tooltip content="Marcar vaso de agua como completado" placement="top">
+                                                        <button className="btn-small" onClick={(e)=>{ e.stopPropagation(); markHabitToday('agua'); }}>Marcar hoy</button>
+                                                    </Tooltip>
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
                                 </div>
                             </div>
 
@@ -651,8 +869,23 @@ export default function HomePageLogueado() {
                                     </div>
                                 </div>
                                 <div className="habit-meta">
-                                    <div className="habit-progress"><div className="habit-progress-fill blue" style={{ width: '80%' }} /></div>
-                                    <div className="habit-stats">80% • 20 pág/día</div>
+                                    {(() => {
+                                        const hc = safeStats && (safeStats.habitos || safeStats.habits || safeStats.habits_config || safeStats.habitos_config) || {};
+                                        const objetivoPag = Number(hc.lectura_paginas || hc.lectura_objetivo || 20);
+                                        const leidas = Number(hc.lectura_paginas_hoy || hc.lectura_hoy || 0) + (habitDelta.lectura || 0);
+                                        const pct = objetivoPag ? Math.min(100, Math.round((leidas / objetivoPag) * 100)) : 0;
+                                        return (
+                                            <>
+                                                <div className="habit-progress"><div className="habit-progress-fill blue" style={{ width: `${pct}%` }} /></div>
+                                                <div style={{display:'flex',gap:8,alignItems:'center'}}>
+                                                    <div className="habit-stats">{pct}% • {leidas}/{objetivoPag} pág</div>
+                                                    <Tooltip content="Agregar páginas leídas hoy" placement="top">
+                                                        <button className="btn-small" onClick={(e)=>{ e.stopPropagation(); markHabitToday('lectura'); }}>Marcar hoy</button>
+                                                    </Tooltip>
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
                                 </div>
                             </div>
 
@@ -665,40 +898,91 @@ export default function HomePageLogueado() {
                                     </div>
                                 </div>
                                 <div className="habit-meta">
-                                    <div className="habit-progress"><div className="habit-progress-fill pink" style={{ width: '25%' }} /></div>
-                                    <div className="habit-stats">25% • 30 min objetivo</div>
+                                    {(() => {
+                                        const hc = safeStats && (safeStats.habitos || safeStats.habits || safeStats.habits_config || safeStats.habitos_config) || {};
+                                        const objetivoEj = Number(hc.ejercicio_minutos || hc.ejercicio_objetivo || 30);
+                                        const hecho = Number(hc.ejercicio_minutos_hoy || hc.ejercicio_hoy || 0) + (habitDelta.ejercicio || 0);
+                                        const pct = objetivoEj ? Math.min(100, Math.round((hecho / objetivoEj) * 100)) : 0;
+                                        return (
+                                            <>
+                                                <div className="habit-progress"><div className="habit-progress-fill pink" style={{ width: `${pct}%` }} /></div>
+                                                <div style={{display:'flex',gap:8,alignItems:'center'}}>
+                                                    <div className="habit-stats">{pct}% • {formatMinutesToHuman(hecho)} / {formatMinutesToHuman(objetivoEj)}</div>
+                                                    <Tooltip content="Registrar minutos de ejercicio" placement="top">
+                                                        <button className="btn-small" onClick={(e)=>{ e.stopPropagation(); markHabitToday('ejercicio'); }}>Marcar hoy</button>
+                                                    </Tooltip>
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
                                 </div>
                             </div>
                         </div>
                 </div>
 
                 <div className="action-cards-grid">
-                    <div className="action-card purple"><h3 className="action-card-title">Recordatorio</h3><p className="action-card-description">¡Agenda tu sesión personal con un profesional!</p><button className="action-card-btn purple">Comenzar ahora</button></div>
-                    <div className="action-card pink"><h3 className="action-card-title">Mindfulness</h3><p className="action-card-description">Explora ejercicios guiados de relajación.</p><button className="action-card-btn pink">Explorar ahora</button></div>
-                    <div className="action-card blue"><h3 className="action-card-title">Nuevas Tareas</h3><p className="action-card-description">Organiza tus actividades diarias con gratitud.</p><button onClick={() => navigate('/tareas')} className="action-card-btn blue">Crear Tareas</button></div>
-                    <div className="action-card green"><h3 className="action-card-title">Kit Personal</h3><p className="action-card-description">Accede a herramientas de bienestar emocional.</p><button className="action-card-btn green">Conocer Kit</button></div>
+                    <div className="action-card purple large">
+                        <div>
+                            <h3 className="action-card-title">Pomodoro</h3>
+                            <p className="action-card-description light-black-text">¡Inicia una sesión de concentración!</p>
+                        </div>
+                        <Tooltip content="Iniciar una sesión Pomodoro" placement="top">
+                            <button type="button" onClick={() => navigate('/pomodoro')} className="action-card-btn purple">Comenzar ahora</button>
+                        </Tooltip>
+                    </div>
+
+                    <div className="action-card pink large">
+                        <div>
+                            <h3 className="action-card-title">Meditación</h3>
+                            <p className="action-card-description light-black-text">Disfruta nuestra meditación</p>
+                        </div>
+                        <Tooltip content="Abrir meditaciones guiadas" placement="top">
+                            <button type="button" onClick={() => navigate('/meditacion')} className="action-card-btn pink">Meditar ahora</button>
+                        </Tooltip>
+                    </div>
+
+                    <div className="action-card blue large">
+                        <div>
+                            <h3 className="action-card-title">Nuevas Tareas</h3>
+                            <p className="action-card-description light-black-text">Organiza tus actividades diarias con gratitud.</p>
+                        </div>
+                        <Tooltip content="Crear o ver tus tareas" placement="top">
+                            <button onClick={() => navigate('/tareas')} className="action-card-btn blue">Crear Tareas</button>
+                        </Tooltip>
+                    </div>
+
+
                 </div>
 
                 <div className="activity-card">
-                    <div className="activity-header"><h2 className="text-lg font-bold text-gray-900">Actividad Reciente</h2></div>
+                    <div className="activity-header" style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+                        <h2 className="text-lg font-bold text-gray-900">Actividad Reciente</h2>
+                        {safeTareas.length > 3 && (
+                            <div style={{marginLeft: '1rem'}}>
+                                <button onClick={() => navigate('/tareas')} className="btn-header">Ver todas las tareas</button>
+                            </div>
+                        )}
+                    </div>
                     <div className="activity-list">
                         {safeTareas.length === 0 ? (
                             <>
-                                <div className="activity-item purple"><div className="activity-avatar purple"><Zap className="w-5 h-5" /></div><div className="activity-content"><h4 className="activity-title">Sesión de Concentración Completada</h4><p className="activity-description">Pomodoro Clásico · 25 minutos · Hace 1 hora</p></div></div>
-                                <div className="activity-item green"><div className="activity-avatar green"><Heart className="w-5 h-5" /></div><div className="activity-content"><h4 className="activity-title">Meditación Matutina</h4><p className="activity-description">Respiración Consciente · 15 minutos · Hace 3 horas</p></div></div>
+                                <div className="activity-item blue"><div className="activity-avatar blue"><Calendar className="w-5 h-5" /></div><div className="activity-content"><h4 className="activity-title">Sesión de Concentración Completada</h4><p className="activity-description">Pomodoro Clásico · 25 minutos · Hace 1 hora</p></div></div>
+                                <div className="activity-item blue"><div className="activity-avatar blue"><Calendar className="w-5 h-5" /></div><div className="activity-content"><h4 className="activity-title">Meditación Matutina</h4><p className="activity-description">Respiración Consciente · 15 minutos · Hace 3 horas</p></div></div>
                                 <div className="activity-item blue"><div className="activity-avatar blue"><Calendar className="w-5 h-5" /></div><div className="activity-content"><h4 className="activity-title">5 Tareas Completadas</h4><p className="activity-description">Proyecto de matemáticas, Lectura, Ejercicio · Hoy</p></div></div>
                             </>
                         ) : (
-                            safeTareas.slice(0,6).map(t => {
-                                const colorClass = t.prioridad === 'alta' ? 'purple' : t.prioridad === 'media' ? 'green' : 'blue';
-                                const IconComp = t.prioridad === 'alta' ? Zap : t.prioridad === 'media' ? Heart : Calendar;
-                                const displayDate = formatDateIsoToDisplay(t.fecha_vencimiento);
+                            safeTareas.slice(0,3).map(t => {
+                                const colorClass = 'blue';
+                                const IconComp = Calendar;
+                                const displayDate = getCreatedDateDisplay(t) || formatDateIsoToDisplay(t.fecha_vencimiento);
                                 return (
-                                    <div key={t.id_tarea} className={`activity-item ${colorClass} clickable`} role={t.id_tarea ? 'button' : undefined} tabIndex={t.id_tarea ? 0 : -1} onClick={() => { if (t.id_tarea) navigate(`/tareas/${t.id_tarea}`); }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && t.id_tarea) navigate(`/tareas/${t.id_tarea}`); }}>
-                                        <div className={`activity-avatar ${colorClass}`}><IconComp className="w-5 h-5" /></div>
-                                        <div className="activity-content"><h4 className="activity-title">{t.titulo || 'Tarea sin título'}</h4><p className="activity-description">{t.descripcion?.slice(0,100) || ''}{t.descripcion && t.descripcion.length>100 ? '…' : ''}</p></div>
-                                        <div className="activity-meta"><div className="text-xs text-gray-500">{t.estado || 'Pendiente'} • {t.prioridad || 'media'}</div><div className="text-xs text-gray-400">{displayDate}</div></div>
-                                    </div>
+                                    <Tooltip key={t.id_tarea} content={displayDate} placement="top">
+                                        <div className={`activity-item ${colorClass} clickable`} role={t.id_tarea ? 'button' : undefined} tabIndex={t.id_tarea ? 0 : -1} onClick={() => { if (t.id_tarea) navigate(`/tareas/${t.id_tarea}`); }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && t.id_tarea) navigate(`/tareas/${t.id_tarea}`); }}>
+                                            <div className={`activity-avatar ${colorClass}`}><IconComp className="w-5 h-5" /></div>
+                                            <div className="activity-content"><h4 className="activity-title">{t.titulo || 'Tarea sin título'}</h4><p className="activity-description">{t.descripcion?.slice(0,100) || ''}{t.descripcion && t.descripcion.length>100 ? '…' : ''}</p></div>
+                                            <div className="activity-meta"><div className="text-xs text-gray-500">{t.estado || 'Pendiente'} • {t.prioridad || 'media'}</div><div className="text-xs text-gray-400">{displayDate}</div></div>
+                                        </div>
+                                    </Tooltip>
                                 );
                             })
                         )}
@@ -711,7 +995,7 @@ export default function HomePageLogueado() {
                     <div className="habits-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
                         <h3 className="habits-modal-title">Configurar Seguimiento de Hábitos</h3>
                         <div className="habits-modal-grid">
-                            <label className="habits-field"><span className="field-label">Hora de madrugar</span><input className="habits-input" type="time" value={habitForm.madrugar} onChange={(e)=>setHabitForm({...habitForm,madrugar:e.target.value})} /></label>
+                           
                             <label className="habits-field"><span className="field-label">Minutos de ejercicio</span><input className="habits-input" type="number" min={0} value={habitForm.ejercicio_min} onChange={(e)=>setHabitForm({...habitForm,ejercicio_min: e.target.value})} /></label>
                             <label className="habits-field"><span className="field-label">Páginas de lectura</span><input className="habits-input" type="number" min={0} value={habitForm.lectura_paginas} onChange={(e)=>setHabitForm({...habitForm,lectura_paginas: e.target.value})} /></label>
                             <label className="habits-field"><span className="field-label">Vasos de agua</span><input className="habits-input" type="number" min={0} value={habitForm.agua_vasos} onChange={(e)=>setHabitForm({...habitForm,agua_vasos: e.target.value})} /></label>
@@ -725,6 +1009,9 @@ export default function HomePageLogueado() {
                     </div>
                 </div>
             )}
+
+            {/* El botón 'Ver todas las tareas' se muestra ahora dentro del header a la derecha */}
+
         </div>
     );
 

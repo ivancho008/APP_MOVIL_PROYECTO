@@ -5,6 +5,7 @@ from app.models import db, Tecnica
 tecnica_bp = Blueprint('tecnica', __name__)
 
 @tecnica_bp.route('', methods=['GET'])
+@jwt_required()
 def get_tecnicas():
     try:
         categoria = request.args.get('categoria')
@@ -18,6 +19,7 @@ def get_tecnicas():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 @tecnica_bp.route('/populares', methods=['GET'])
+@jwt_required()
 def get_tecnicas_populares():
     try:
         # Obtener técnicas más usadas (basado en número de sesiones)
@@ -46,6 +48,7 @@ def get_tecnicas_populares():
 
 
 @tecnica_bp.route('/<string:id_tecnica>', methods=['GET'])
+@jwt_required()
 def get_tecnica(id_tecnica):
     try:
         tecnica = Tecnica.query.get(id_tecnica)
@@ -57,6 +60,7 @@ def get_tecnica(id_tecnica):
         return jsonify({'error': str(e)}), 500
 
 @tecnica_bp.route('', methods=['POST'])
+@jwt_required()
 def create_tecnica():
     try:
         data = request.get_json()
@@ -85,6 +89,7 @@ def create_tecnica():
         return jsonify({'error': str(e)}), 500
 
 @tecnica_bp.route('/<string:id_tecnica>', methods=['PUT'])
+@jwt_required()
 def update_tecnica(id_tecnica):
     try:
         tecnica = Tecnica.query.get(id_tecnica)
@@ -111,6 +116,7 @@ def update_tecnica(id_tecnica):
         return jsonify({'error': str(e)}), 500
 
 @tecnica_bp.route('/<string:id_tecnica>', methods=['DELETE'])
+@jwt_required()
 def delete_tecnica(id_tecnica):
     try:
         tecnica = Tecnica.query.get(id_tecnica)
@@ -131,6 +137,7 @@ def delete_tecnica(id_tecnica):
         return jsonify({'error': str(e)}), 500
 
 @tecnica_bp.route('/categorias', methods=['GET'])
+@jwt_required()
 def get_categorias():
     try:
         # Obtener todas las categorías únicas

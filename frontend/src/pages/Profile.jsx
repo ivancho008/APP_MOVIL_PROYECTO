@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import PageHeader from '../components/PageHeader';
 import { Edit2, Phone, Calendar, MapPin, Trash2, Eye, EyeOff } from 'lucide-react';
 import api from '../services/api';
 import EditProfileModal from '../components/EditProfileModal';
@@ -564,15 +563,14 @@ export default function Profile({ defaultTab = 'info' }) {
       {/* Tab: Información */}
       {tab === 'info' && (
         <div className="profile-info">
-          <PageHeader
-            title={usuario?.username || usuario?.nombre || 'Usuario'}
-            subtitle={usuario?.correo || ''}
-            style={{marginBottom:24}}
-          />
+          {/* Profile Card */}
           <div className="hover-card profile-header" style={{
-            background: 'transparent',
-            boxShadow: 'none',
-            padding: 0
+            background: 'var(--primary-gradient)',
+            borderRadius: 20,
+            padding: 32,
+            color: 'white',
+            marginBottom: 24,
+            boxShadow: '0 10px 30px rgba(168, 85, 247, 0.3)'
           }}>
             <div style={{
               display: 'flex',
@@ -784,23 +782,24 @@ export default function Profile({ defaultTab = 'info' }) {
               }}>
                 Sobre mí
               </h3>
-              <input
-                type="text"
-                placeholder="Añade una breve biografía sobre ti."
-                value={usuario.descripcion || ''}
-                onChange={e => setUsuario(u => ({ ...u, descripcion: e.target.value }))}
-                onBlur={handleDescripcionBlur}
+              <div
+                aria-live="polite"
                 style={{
                   width: '100%',
+                  minHeight: 48,
                   padding: 10,
                   borderRadius: 8,
                   border: '1px solid var(--border-default)',
                   fontSize: 14,
                   fontFamily: 'inherit',
                   background: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)'
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'center'
                 }}
-              />
+              >
+                {usuario?.descripcion ? usuario.descripcion : <span style={{ color: 'var(--text-tertiary)' }}>Añade una breve biografía sobre ti, ve a Editar perfil.</span>}
+              </div>
             </div>
           </div>
         </div>

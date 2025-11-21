@@ -76,6 +76,23 @@
 .tecnicas-select-desc { margin:0; color:var(--text-tertiary); font-size:0.95rem; line-height:1.6 }
 .tecnicas-select-btn { margin-top:auto; border-radius:12px; padding:14px 24px; font-weight:700; cursor:pointer; border:none; background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); color:white; }
 
+/* Pomodoro-specific: use CSS variables so colors adapt to theme (light / midnight) */
+.tecnicas-select-card.select-pomodoro .tecnicas-select-icon {
+  /* icon background should be a soft bg and icon color a contrasting tone */
+  background: var(--tech-pomodoro-bg, #dbeafe);
+  color: var(--tech-pomodoro-text, #1e40af);
+}
+.tecnicas-select-card.select-pomodoro .tecnicas-select-title {
+  color: var(--tech-pomodoro-text, #1e40af);
+}
+.tecnicas-select-card.select-pomodoro .tecnicas-select-desc {
+  color: color-mix(in srgb, var(--tech-pomodoro-text, #1e40af) 60%, var(--text-tertiary, #6b7280));
+}
+.tecnicas-select-card.select-pomodoro .tecnicas-select-btn {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tech-pomodoro-text, #1e40af) 50%, transparent), var(--tech-pomodoro-text, #1e40af));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--tech-pomodoro-text, #1e40af) 24%, transparent);
+}
+
 /* Midnight overrides for selector modal */
 [data-theme="midnight"] .tecnicas-modal-backdrop { background: rgba(2,6,23,0.6); }
 [data-theme="midnight"] .tecnicas-select-card {
@@ -87,6 +104,42 @@
 [data-theme="midnight"] .tecnicas-select-title { color: var(--text-primary); }
 [data-theme="midnight"] .tecnicas-select-desc { color: rgba(255,255,255,0.78); }
 [data-theme="midnight"] .tecnicas-select-btn { background: linear-gradient(90deg,#7c3aed,#6d28d9); box-shadow: 0 8px 24px rgba(109,40,217,0.25); }
+
+/* Force-dark fallback inside modal to avoid white cards when theme is midnight (important rules) */
+.tecnicas-modal[data-theme="midnight"] .tecnicas-select-card,
+.tecnicas-modal-backdrop[data-theme="midnight"] .tecnicas-select-card {
+  background: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid rgba(255,255,255,0.06) !important;
+  box-shadow: 0 12px 40px rgba(2,6,23,0.72) !important;
+}
+
+/* Ensure inner text/icons keep readable contrast */
+.tecnicas-modal[data-theme="midnight"] .tecnicas-select-card *,
+.tecnicas-modal-backdrop[data-theme="midnight"] .tecnicas-select-card * {
+  color: inherit !important;
+}
+
+/* Make the select button a darker accent in midnight to avoid white appearance */
+.tecnicas-modal[data-theme="midnight"] .tecnicas-select-card .tecnicas-select-btn {
+  background: linear-gradient(90deg, rgba(124,58,237,0.16), rgba(124,58,237,0.26));
+  color: var(--text-primary) !important;
+  border: 1px solid rgba(124,58,237,0.12) !important;
+}
+
+/* Prevent cards from flashing to white on :active / :focus in midnight; keep accent via border/glow instead */
+.tecnicas-select-card:active,
+.tecnicas-select-card:focus,
+.tecnicas-select-card.selected {
+  background: inherit !important;
+  color: inherit !important;
+  outline: none;
+  box-shadow: 0 20px 60px rgba(2,6,23,0.75);
+  transform: translateY(-6px);
+}
+
+/* For light theme, selected still shows accent but we avoid full white fill in midnight */
+.tecnicas-select-card.selected .tecnicas-select-icon { transform: translateY(-2px); }
 
 /* Midnight: modal should use theme vars (no white backgrounds). Descriptive text must be readable (white-ish).
   .tecnicas-modal already uses var(--bg-primary) so we only adjust desc color here if needed */
@@ -242,7 +295,179 @@
 
 [data-theme="midnight"] .tecnicas-card-desc { color: rgba(255,255,255,0.86); }
 
+/* Additional midnight tweaks to ensure the "Detalles" pills match dark theme */
+[data-theme="midnight"] .tecnicas-page .details-box {
+  background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 12px 40px rgba(2,6,23,0.6);
+}
+
+[data-theme="midnight"] .tecnicas-page .details .details-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+[data-theme="midnight"] .tecnicas-page .detail-pill {
+  background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+  color: #ffffff;
+  border: 1px solid rgba(255,255,255,0.06);
+  box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+  min-height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  font-weight: 800;
+}
+
+[data-theme="midnight"] .tecnicas-page .detail-pill .muted { color: rgba(229,231,235,0.7); }
+
+/* Preserve the colored accent bar on top of each pill to communicate meaning */
+[data-theme="midnight"] .tecnicas-page .detail-work { border-top: 4px solid #a78bfa; }
+[data-theme="midnight"] .tecnicas-page .detail-short { border-top: 4px solid #10b981; }
+[data-theme="midnight"] .tecnicas-page .detail-long { border-top: 4px solid #60a5fa; }
+[data-theme="midnight"] .tecnicas-page .detail-cycles { border-top: 4px solid #fb923c; }
+
+/* Modal technique cards in midnight: darker cards, readable text and badges */
+[data-theme="midnight"] .technique-card {
+  background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  border: 1px solid rgba(255,255,255,0.04);
+  color: var(--text-primary);
+  box-shadow: 0 12px 40px rgba(2,6,23,0.6);
+}
+
+[data-theme="midnight"] .tech-icon { opacity: 0.98; }
+[data-theme="midnight"] .tech-description, [data-theme="midnight"] .tech-benefits li, [data-theme="midnight"] .time-value, [data-theme="midnight"] .time-label {
+  color: rgba(229,231,235,0.92);
+}
+
+[data-theme="midnight"] .tech-times .pill {
+  /* Darker pill: almost the same tone as the card but slightly lighter so white text
+     stands out. Use low-opacity white to create a soft contrast on dark card. */
+  background: rgba(255,255,255,0.02) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255,255,255,0.06) !important;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.35);
+  font-weight: 900;
+  font-size: 1.05rem;
+  padding: 12px 14px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  text-align: center;
+  transition: background 180ms ease, transform 160ms ease, box-shadow 180ms ease;
+}
+
+/* Slightly dim disabled or unavailable pills while keeping number readable */
+[data-theme="midnight"] .tech-times .pill.disabled,
+[data-theme="midnight"] .tech-times .pill[aria-disabled="true"] {
+  background: rgba(255,255,255,0.01) !important;
+  color: rgba(255,255,255,0.60) !important;
+  border: 1px solid rgba(255,255,255,0.04) !important;
+  box-shadow: none !important;
+}
+
+/* Ensure the numeric value and label inside the pill are bright and bold */
+[data-theme="midnight"] .tech-times .pill .time-value,
+[data-theme="midnight"] .tech-times .pill .time-label,
+[data-theme="midnight"] .tech-times .pill span {
+  color: #FFFFFF !important;
+  font-weight: 900 !important;
+}
+
+[data-theme="midnight"] .badge { background: rgba(255,255,255,0.03); color: #e5e7eb; border: 1px solid rgba(255,255,255,0.03); }
+
+/* Improve contrast of the selector/close buttons in midnight */
+[data-theme="midnight"] .close-btn { background: rgba(255,255,255,0.04); color: #e5e7eb; }
+[data-theme="midnight"] .select-btn { background: rgba(255,255,255,0.06); color: #e5e7eb; border: 1px solid rgba(255,255,255,0.06); }
+
+/* Strong Pomodoro-specific rules for midnight: dark card, light icon/text/button */
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro {
+  background: linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0.008));
+  border: 1px solid rgba(124,58,237,0.10);
+  box-shadow: 0 14px 48px rgba(2,6,23,0.68);
+}
+
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro .tecnicas-select-icon {
+  background: var(--tech-pomodoro-bg) !important; /* soft indigo translucent */
+  color: var(--tech-pomodoro-text) !important;
+  box-shadow: 0 6px 18px rgba(99,102,241,0.12) inset, 0 6px 20px rgba(0,0,0,0.45);
+}
+
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro .tecnicas-select-icon svg,
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro .tecnicas-select-icon > * {
+  color: var(--tech-pomodoro-text) !important;
+  fill: var(--tech-pomodoro-text) !important;
+  stroke: var(--tech-pomodoro-text) !important;
+}
+
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro .tecnicas-select-title {
+  color: #FFFFFF !important;
+}
+
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro .tecnicas-select-desc {
+  color: rgba(255,255,255,0.86) !important;
+}
+
+[data-theme="midnight"] .tecnicas-select-card.select-pomodoro .tecnicas-select-btn {
+  background: linear-gradient(90deg, rgba(124,58,237,0.16), rgba(124,58,237,0.28)) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(124,58,237,0.12) !important;
+  box-shadow: 0 8px 22px rgba(109,40,217,0.18) !important;
+}
+
+/* Prevent cards from flashing white on focus/active; prefer border/glow accent */
+[data-theme="midnight"] .tecnicas-select-card:focus,
+[data-theme="midnight"] .tecnicas-select-card:active,
+[data-theme="midnight"] .tecnicas-select-card.selected {
+  background: linear-gradient(180deg, rgba(255,255,255,0.014), rgba(255,255,255,0.008)) !important;
+  color: #FFFFFF !important;
+  outline: none !important;
+  box-shadow: 0 22px 64px rgba(2,6,23,0.78), 0 0 0 4px rgba(124,58,237,0.06) !important;
+  transform: translateY(-6px) !important;
+}
+
+/* Make inner buttons and small text elements inherit light color */
+[data-theme="midnight"] .tecnicas-select-card * {
+  color: inherit !important;
+}
+
+/* Add subtle transition for color/background to reduce perceived flashing */
+.tecnicas-select-card,
+.tecnicas-select-icon,
+.tecnicas-select-btn {
+  transition: background 220ms ease, color 200ms ease, box-shadow 220ms ease, transform 180ms ease;
+}
+
+/* Small screens: reduce grid columns to avoid cramped pills */
+@media (max-width: 1024px) { [data-theme="midnight"] .tecnicas-page .details .details-grid { grid-template-columns: repeat(2,1fr); } }
+@media (max-width: 640px) { [data-theme="midnight"] .tecnicas-page .details .details-grid { grid-template-columns: 1fr; } }
+
 @media (max-width: 768px) {
   .tecnicas-page { padding: 16px; }
   .tecnicas-page section { gap: 16px; }
+}
+
+/* Extra safety: garantizar que las tarjetas del modal de selección POMODORO
+   sean oscuras únicamente cuando el theme global sea midnight. Estas reglas
+   tienen alta especificidad y usan !important para sobrescribir reglas
+   de librerías/inline que puedan forzar blanco en algunas plataformas. */
+[data-theme="midnight"] .tecnicas-modal .tecnicas-select-card.select-pomodoro,
+[data-theme="midnight"] .tecnicas-modal-backdrop .tecnicas-select-card.select-pomodoro,
+.tecnicas-modal[data-theme="midnight"] .tecnicas-select-card.select-pomodoro,
+.tecnicas-modal-backdrop[data-theme="midnight"] .tecnicas-select-card.select-pomodoro {
+  background: var(--bg-secondary) !important;
+  border: 1px solid rgba(255,255,255,0.06) !important;
+  box-shadow: 0 14px 48px rgba(2,6,23,0.72) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Asegurar que los textos internos (titulo/desc/botón) mantengan contraste
+   en midnight, pero no afectar a temas distintos (no hay regla fuera de midnight). */
+[data-theme="midnight"] .tecnicas-modal .tecnicas-select-card.select-pomodoro * {
+  color: inherit !important;
 }

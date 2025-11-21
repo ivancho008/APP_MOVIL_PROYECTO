@@ -29,6 +29,7 @@ class Usuario(db.Model):
     ubicacion = db.Column(db.String(200), nullable=True)      # Añadido
     fecha_nacimiento = db.Column(db.Date, nullable=True)       # Añadido
     descripcion = db.Column(db.Text, nullable=True)            # Añadido
+    preferencias = db.Column(db.JSON, nullable=True)            # Preferencias del usuario (hábitos, ajustes)
     # ----------------------------
 
     # Relaciones
@@ -53,6 +54,7 @@ class Usuario(db.Model):
                 'ubicacion': self.ubicacion,
                 'fecha_nacimiento': self.fecha_nacimiento.isoformat() if self.fecha_nacimiento else None,
                 'descripcion': self.descripcion,
+                'preferencias': self.preferencias,
                 'avatar_url': self.avatar_url
                 # ----------------------------
             }

@@ -4,7 +4,6 @@ import { Calendar, Clock, Droplet, Star, Play, RotateCcw } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useTranslation } from 'react-i18next';
 import meditacionService from '../services/meditacion_simple';
-import PageHeader from '../components/PageHeader';
 
 export default function Meditacion() {
     const { t } = useTranslation();
@@ -13,7 +12,9 @@ export default function Meditacion() {
     const [isRunning, setIsRunning] = useState(false);
     const [duracion, setDuracion] = useState(10);
     const [tipo, setTipo] = useState('mindfulness');
-    const [sessionId, setSessionId] = useState(null);
+    const [sessionId, setSessionId] = useState(null); // Este ID ahora es temporal o no se usa hasta guardar
+
+    // Datos dinámicos desde API
     const [stats, setStats] = useState({
         weekMinutes: 0,
         completedSessions: 0,
@@ -23,6 +24,7 @@ export default function Meditacion() {
     const [progressData, setProgressData] = useState([]);
     const [loadingStats, setLoadingStats] = useState(true);
 
+    // Cargar datos desde API al montar el componente
     useEffect(() => {
         const cargarDatos = async () => {
             try {
@@ -35,8 +37,8 @@ export default function Meditacion() {
 
                 const sesionesCompletadas = historial.filter(s => s.estado === 'Completado');
                 const completadasEstaSemana = sesionesCompletadas.filter(s => {
-                    const fecha = new Date(s.fecha_inicio || s.fecha);
-                    if (isNaN(fecha.getTime())) return false;
+                    const fecha = new Date(s.fecha_inicio || s.fecha); // Ajusta según el formato real
+                    if (isNaN(fecha.getTime())) return false; // Manejar fechas inválidas
                     return fecha >= hace7dias && fecha <= hoy;
                 });
 
@@ -80,6 +82,7 @@ export default function Meditacion() {
                 setLoadingStats(false);
             }
         };
+
         cargarDatos();
     }, []);
 
@@ -229,10 +232,12 @@ export default function Meditacion() {
     return (
         <div className="meditacion-app">
             <div className="container">
-                <PageHeader
-                  title={t('meditation')}
-                  subtitle={t('tech_meditation.desc', 'Sesiones guiadas con biofeedback y adaptación en tiempo real.')}
-                />
+                <div className="header">
+                    <h1 className="header-title">{t('meditation')}</h1>
+                    <p className="header-subtitle">
+                        {t('tech_meditation.desc', 'Sesiones guiadas con biofeedback y adaptación en tiempo real.')}
+                    </p>
+                </div>
 
                 {/* Mostrar loader de estadísticas si están cargando */}
                 {loadingStats ? (
@@ -317,15 +322,15 @@ export default function Meditacion() {
 
                                 <div className="button-group">
                                     {!isRunning ? (
-                                        <button onClick={startMeditacion} className="btn-premium">
+                                        <button onClick={startMeditacion} className="button button-primary">
                                             <Play /> {t('start')}
                                         </button>
                                     ) : (
-                                        <button onClick={() => finalizarSesion(false)} className="btn-danger">
+                                        <button onClick={() => finalizarSesion(false)} className="button button-secondary">
                                             Finalizar ahora
                                         </button>
                                     )}
-                                    <button onClick={resetTimer} className="btn-secondary">
+                                    <button onClick={resetTimer} className="button button-secondary">
                                         <RotateCcw /> {t('reset')}
                                     </button>
                                 </div>
@@ -356,6 +361,204 @@ export default function Meditacion() {
                 </div>
             </div>
 
+            <style jsx>{`
+        .meditacion-app {
+          min-height: 100vh;
+          background: linear-gradient(135deg, #faf5ff 0%, #fef3f9 50%, #f0f9ff 100%);
+          padding: 32px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header { margin-bottom: 24px; }
+        .header-title { font-size: 28px; font-weight: 600; color: #c5c5c5; margin-bottom: 6px; letter-spacing: -0.5px; }
+        .header-subtitle { font-size: 14px; color: #6b7280; font-weight: 400; }
+
+        .stats-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+          gap: 16px;
+          margin: 24px 0;
+        }
+        .stat-card {
+          background: white;
+          padding: 16px;
+          border-radius: 12px;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+          text-align: center;
+        }
+        .stat-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          border-radius: 10px;
+          margin-bottom: 12px;
+          color: white;
+        }
+        .stat-icon.purple { background: #7c3aed; }
+        .stat-icon.pink { background: #ec4899; }
+        .stat-icon.blue { background: #3b82f6; }
+        .stat-value {
+          font-size: 24px;
+          font-weight: 700;
+          margin: 8px 0;
+        }
+        .stat-label {
+          color: #666;
+          font-size: 14px;
+        }
+
+        .tabs-container {
+          background: white;
+          border-radius: 16px;
+          padding: 24px;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+        .tabs-header {
+          display: flex;
+          border-bottom: 2px solid #f0f0f0;
+          margin-bottom: 24px;
+        }
+        .tab-button {
+          padding: 12px 24px;
+          border: none;
+          background: transparent;
+          color: #666;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.2s;
+          position: relative;
+          margin-bottom: -2px;
+        }
+        .tab-button:hover {
+          color: #9333ea;
+          background: #faf5ff;
+        }
+        .tab-button.active {
+          color: #9333ea;
+          border-bottom-color: #9333ea;
+          background: transparent;
+        }
+        .tabs-content {
+          padding: 20px 0;
+        }
+
+        .session-active {
+          text-align: center;
+        }
+        .session-title {
+          font-size: 22px;
+          font-weight: 600;
+          color: #1a1a1a;
+          margin-bottom: 6px;
+        }
+        .session-subtitle {
+          font-size: 14px;
+          color: #6b7280;
+          margin-bottom: 40px;
+        }
+        .timer-circle {
+          width: 280px;
+          height: 280px;
+          margin: 0 auto;
+          border-radius: 50%;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          align-items: center;
+          background: #f9fafb;
+          border: 2px solid #e5e7eb;
+          margin-bottom: 24px;
+          transition: all 0.3s;
+        }
+        .timer-time {
+          font-size: 56px;
+          font-weight: 700;
+          color: #111;
+        }
+        .timer-label {
+          font-size: 18px;
+          color: #555;
+          margin-top: 8px;
+        }
+
+        .session-controls {
+          margin: 24px 0;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          align-items: center;
+        }
+        .control-select, .duration-slider {
+          width: 100%;
+          max-width: 320px;
+          padding: 8px 12px;
+          border-radius: 8px;
+          border: 1px solid #ddd;
+        }
+        .duration-slider {
+          -webkit-appearance: none;
+          height: 6px;
+          background: #e0e0e0;
+          border-radius: 3px;
+        }
+        .duration-slider::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          background: #9333ea;
+          cursor: pointer;
+        }
+
+        .button-group {
+          display: flex;
+          justify-content: center;
+          gap: 16px;
+          flex-wrap: wrap;
+          margin-top: 24px;
+        }
+        .button {
+          padding: 10px 20px;
+          border-radius: 8px;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          border: none;
+          cursor: pointer;
+        }
+        .button-primary {
+          background: linear-gradient(135deg, #7c3aed, #667eea);
+          color: white;
+        }
+        .button-secondary {
+          background: #f3f4f6;
+          color: #333;
+        }
+        .button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .chart-title {
+          font-size: 18px;
+          font-weight: 600;
+          color: #1a1a1a;
+          margin-bottom: 16px;
+          text-align: center;
+        }
+
+        @media (max-width: 600px) {
+          .meditacion-app { padding: 16px; }
+          .header-title { font-size: 24px; }
+          .timer-circle { width: 220px; height: 220px; }
+          
+          .timer-time { font-size: 44px; }
+          .stats-grid { grid-template-columns: 1fr; }
+          .session-controls { max-width: 100%; }
+        }
+      `}</style>
         </div>
     );
 }

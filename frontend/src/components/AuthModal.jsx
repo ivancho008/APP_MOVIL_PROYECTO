@@ -12,8 +12,8 @@ export default function AuthModal({ open, mode, onClose, onAuthSuccess, openAuth
   };
 
   const content = mode === 'register'
-    ? <Register onSuccess={() => onAuthSuccess && onAuthSuccess('register')} onSwitchMode={() => handleSwitch('login')} />
-    : <Login onSuccess={() => onAuthSuccess && onAuthSuccess('login')} onSwitchMode={() => handleSwitch('register')} />;
+    ? <Register onSuccess={(m) => onAuthSuccess && onAuthSuccess(m || 'register')} onSwitchMode={() => handleSwitch('login')} />
+    : <Login onSuccess={(m) => onAuthSuccess && onAuthSuccess(m || 'login')} onSwitchMode={() => handleSwitch('register')} />;
 
   return (
     <div className="auth-modal-overlay" role="dialog" aria-modal="true">
@@ -38,11 +38,16 @@ export default function AuthModal({ open, mode, onClose, onAuthSuccess, openAuth
 
         .or-sep { text-align:center; margin:12px 0; color:var(--text-muted); font-size:13px; }
 
-        .input-wrap { display:flex; align-items:center; gap:10px; border:1px solid var(--input-border); padding:10px; border-radius:10px; background:var(--input-bg); position:relative; }
-        .input-wrap + .input-wrap { margin-top:10px; }
+      /* Remove inner boxed containers inside modal: keep only outer auth-card visual
+        so inputs are placed directly on the modal surface and remain editable. */
+      .input-wrap { display:flex; align-items:center; gap:10px; /* remove inner border/background */ padding:8px 6px; border-radius:6px; background:transparent; border: none; position:relative; }
+      .input-wrap + .input-wrap { margin-top:8px; }
         .input-icon { color:var(--text-muted); display:flex; align-items:center; }
         .auth-input { border:none; outline:none; font-size:14px; width:100%; background:transparent; padding-right:36px; color: var(--text-primary); }
-        .input-wrap:focus-within { border-color: var(--input-focus-border); box-shadow: var(--input-focus-shadow); background: var(--input-focus-bg); }
+  /* Keep a subtle underline on focus so the user knows which field is active */
+  .input-wrap:focus-within { box-shadow: none; background: transparent; }
+  .input-wrap:focus-within .auth-input { outline: none; }
+  .input-wrap:focus-within::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: -2px; height: 2px; background: var(--input-focus-border); border-radius: 2px; }
 
   /* Eye toggle button inside input-wrap */
   .input-wrap > button[type="button"] { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width:28px; height:28px; }

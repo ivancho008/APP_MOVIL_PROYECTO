@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Sun, Moon, Droplets } from 'lucide-react';
+import Tooltip from './Tooltip';
 
 export default function ThemeSelector({ theme, setTheme, compact = false }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -29,9 +30,11 @@ export default function ThemeSelector({ theme, setTheme, compact = false }) {
 
   return (
     <div ref={menuRef} style={{ position: 'relative' }}>
-      <button onClick={() => setIsOpen(o => !o)} className="theme-toggle-btn" aria-label="Select theme">
-        {activeTheme.icon}
-      </button>
+      <Tooltip content={activeTheme.name === 'midnight' ? 'Tema: Midnight (clic para cambiar)' : 'Tema: Claro (clic para cambiar)'}>
+        <button onClick={() => setIsOpen(o => !o)} className="theme-toggle-btn" aria-label="Select theme">
+          {activeTheme.icon}
+        </button>
+      </Tooltip>
       {isOpen && (
         <div className="theme-menu" role="menu" style={compact ? { left: '100%', bottom: '0', transform: 'translateX(8px) translateY(-8px)' } : undefined}>
           {themes.map(t => (

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Tooltip from '../components/Tooltip';
 import { Clock, Leaf, CheckCircle, Star, Target, TrendingUp } from 'lucide-react';
 
 export default function HomePage({ onAuthClick }) {
@@ -19,27 +20,27 @@ export default function HomePage({ onAuthClick }) {
     {
       Icon: Target,
       title: 'Entrenamiento de Concentración',
-      desc: 'Trabaja simultáneamente profundo para técnicas y procedimientos profunda para producir tu capacidad de ejecución.',
+      desc: 'Entrena con intensidad absoluta, usando técnicas y procedimientos que disparan tu capacidad de ejecución al siguiente nivel',
       items: ['Solución sin distracciones', 'Ejercicios de meditación', 'Productividad mejorable']
     },
     {
       Icon: CheckCircle,
       title: 'Meditación',
-      desc: 'Ejercicios Modernos los meditación técnicos con técnicas y concentración profunda',
+      desc: 'Ejercicios modernos de meditación impulsados por técnicas de alto enfoque y protocolos de concentración profunda.',
       items: []
     },
     {
       Icon: Star,
-      title: 'Recompensas',
-      desc: '',
+      title: 'Tareas',
+      desc: 'Gestiona tus actividades pendientes, prioriza tus objetivos diarios y asegura que nada se quede sin hacer.',
       items: []
     }
   ];
 
   const testimonials = [
-    { name: 'Ana Martínez', role: 'Desarrolladora Frontend', avatar: 'A', rating: 5, text: 'Ya sea que te encantraban operar en tu productividad! Ahora puedo mantener mi concentración durante horas sin esfuerzo.' },
+    { name: 'Ana Martínez', role: 'Desarrolladora Frontend', avatar: 'A', rating: 5, text: 'Antes me costaba operar al máximo de mi productividad, ahora puedo mantener mi concentración durante horas y sin un solo gramo de esfuerzo.' },
     { name: 'Carlos Rodríguez', role: 'Estudiante de Medicina', avatar: 'C', rating: 5, text: 'Las técnicas de meditación me han ayudado enormemente con el estrés de los estudios ¡Increíble!' },
-    { name: 'María González', role: 'Diseñadora UX', avatar: 'M', rating: 5, text: 'Se ha vuelto mi única forma de poder hacer con concentración sin distracciones ¡me muy perfecto!' }
+    { name: 'María González', role: 'Diseñadora UX', avatar: 'M', rating: 5, text: 'Se ha convertido en mi forma definitiva de trabajar: concentración pura, cero distracciones… simplemente perfecto.' }
   ];
 
   const plans = [
@@ -80,7 +81,7 @@ export default function HomePage({ onAuthClick }) {
         'Acceso beta a nuevas funciones',
         'Reportes avanzados'
       ],
-      buttonText: 'Contactar Ventas',
+      buttonText: 'Comenzar Pro',
       highlighted: false
     }
   ];
@@ -155,7 +156,7 @@ export default function HomePage({ onAuthClick }) {
                 Potencia tu mente
               </h1>
 
-              <p style={{
+              <p className="light-black-text" style={{
                 fontSize: '1.125rem',
                 opacity: 0.95,
                 marginBottom: '2.5rem',
@@ -167,33 +168,38 @@ export default function HomePage({ onAuthClick }) {
               </p>
             
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-              <button onClick={() => handleAuth('register')} style={{
-                padding: '0.875rem 2rem',
-                fontSize: '1rem',
-                fontWeight: '600',
-                border: 'none',
-                borderRadius: '50px',
-                background: 'linear-gradient(135deg, var(--accent-orange), var(--accent-pink))',
-                color: 'var(--text-on-primary)',
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-primary)',
-                transition: 'transform 0.2s'
-              }}>
-                Registrarse
-              </button>
-              <button onClick={() => handleAuth('login')} style={{
-                padding: '0.875rem 2rem',
-                fontSize: '1rem',
-                fontWeight: '600',
-                border: '2px solid rgba(0,0,0,0.08)',
-                borderRadius: '50px',
-                background: 'transparent',
-                color: 'var(--text-primary)',
-                cursor: 'pointer',
-                transition: 'all 0.2s'
-              }}>
-                Iniciar sesión
-              </button>
+              <Tooltip content="Crear una cuenta">
+                <button onClick={() => handleAuth('register')} style={{
+                  padding: '0.875rem 2rem',
+                  fontSize: '1rem',
+                  fontWeight: '600',
+                  border: '2px solid rgba(0,0,0,0.08)',
+                  borderRadius: '50px',
+                  background: 'transparent',
+                  color: 'var(--text-primary)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s'
+                }}>
+                  Registrarse
+                </button>
+              </Tooltip>
+
+              <Tooltip content="Accede a tu cuenta">
+                <button onClick={() => handleAuth('login')} style={{
+                  padding: '0.875rem 2rem',
+                  fontSize: '1rem',
+                  fontWeight: '600',
+                  border: 'none',
+                  borderRadius: '50px',
+                  background: 'linear-gradient(135deg, var(--accent-orange), var(--accent-pink))',
+                  color: 'var(--text-on-primary)',
+                  cursor: 'pointer',
+                  boxShadow: 'var(--shadow-primary)',
+                  transition: 'transform 0.2s'
+                }}>
+                  Inicia sesión
+                </button>
+              </Tooltip>
             </div>
           </div>
 
@@ -289,7 +295,7 @@ export default function HomePage({ onAuthClick }) {
                 }}>
                   {features[1].title}
                 </h4>
-                <p style={{ color: '#666', fontSize: '0.95rem', lineHeight: '1.6' }}>
+                <p className="midnight-white-text" style={{ color: '#666', fontSize: '0.95rem', lineHeight: '1.6' }}>
                   {features[1].desc}
                 </p>
               </div>
@@ -334,18 +340,7 @@ export default function HomePage({ onAuthClick }) {
   <section style={{ padding: '5rem 1.5rem', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-            <div style={{
-              display: 'inline-block',
-              padding: '0.5rem 1rem',
-              background: 'linear-gradient(135deg, #667eea22 0%, #764ba233 100%)',
-              color: '#667eea',
-              borderRadius: '50px',
-              fontSize: '0.875rem',
-              fontWeight: '600',
-              marginBottom: '1rem'
-            }}>
-              💪 Sostenible
-            </div>
+            
             <h2 style={{
               fontSize: 'clamp(1.875rem, 4vw, 2.75rem)',
               fontWeight: '800',
@@ -354,7 +349,7 @@ export default function HomePage({ onAuthClick }) {
             }}>
               Lo que dicen nuestros <span style={{ color: 'var(--primary-purple-vibrant)' }}>Usuarios</span>
             </h2>
-            <p style={{
+            <p className="midnight-white-text" style={{
               fontSize: '1.125rem',
               color: '#666',
               maxWidth: '600px',
@@ -416,18 +411,7 @@ export default function HomePage({ onAuthClick }) {
   <section style={{ padding: '5rem 1.5rem', background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-            <div style={{
-              display: 'inline-block',
-              padding: '0.5rem 1rem',
-              background: 'linear-gradient(135deg, #667eea22 0%, #764ba233 100%)',
-              color: '#667eea',
-              borderRadius: '50px',
-              fontSize: '0.875rem',
-              fontWeight: '600',
-              marginBottom: '1rem'
-            }}>
-              💎 Planes y Precios
-            </div>
+            
             <h2 style={{
               fontSize: 'clamp(1.875rem, 4vw, 2.75rem)',
               fontWeight: '800',
@@ -436,7 +420,7 @@ export default function HomePage({ onAuthClick }) {
             }}>
               Elige el plan <span style={{ color: 'var(--primary-purple-vibrant)' }}>Perfecto</span>
             </h2>
-            <p style={{
+            <p className="midnight-white-text" style={{
               fontSize: '1.125rem',
               color: '#666',
               maxWidth: '600px',
@@ -535,21 +519,26 @@ export default function HomePage({ onAuthClick }) {
                   ))}
                 </ul>
 
-                <button onClick={() => handleAuth('register')} style={{
-                  width: '100%',
-                  padding: '1rem',
-                  border: 'none',
-                  borderRadius: '50px',
-                  background: isSelected ? 'var(--text-on-primary)' : 'var(--primary-gradient)',
-                  color: isSelected ? 'var(--primary-purple-dark)' : 'var(--text-on-primary)',
-                  fontWeight: '700',
-                  fontSize: '1rem',
-                  cursor: 'pointer',
-                  transition: 'transform 0.2s',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.12)'
-                }}>
-                  {plan.buttonText}
-                </button>
+                <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '6px' }}>
+                  <Tooltip content={isSelected ? `Estás en ${plan.name}` : plan.buttonText}>
+                    <button onClick={() => handleAuth('register')} style={{
+                      width: 'auto',
+                      display: 'inline-block',
+                      padding: '0.9rem 1.8rem',
+                      border: 'none',
+                      borderRadius: '50px',
+                      background: isSelected ? 'var(--text-on-primary)' : 'var(--primary-gradient)',
+                      color: isSelected ? 'var(--primary-purple-dark)' : 'var(--text-on-primary)',
+                      fontWeight: '700',
+                      fontSize: '1rem',
+                      cursor: 'pointer',
+                      transition: 'transform 0.2s',
+                      boxShadow: '0 6px 18px rgba(0,0,0,0.12)'
+                    }}>
+                      {plan.buttonText}
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
             );
           })}
@@ -582,20 +571,22 @@ export default function HomePage({ onAuthClick }) {
           }}>
             Únete a miles de personas que están entrenando sus mentes para alcanzar su máximo potencial.
           </p>
-          <button onClick={() => handleAuth('login')} style={{
-            padding: '1.25rem 3rem',
-            border: 'none',
-            borderRadius: '50px',
-            background: 'linear-gradient(135deg, var(--accent-orange), var(--accent-pink))',
-            color: 'var(--text-on-primary)',
-            fontWeight: '700',
-            fontSize: '1.125rem',
-            cursor: 'pointer',
-            boxShadow: 'var(--shadow-primary)',
-            transition: 'transform 0.2s'
-          }}>
-            Comenzar Ahora →
-          </button>
+          <Tooltip content="Inicia Sesion para comenzar">
+            <button onClick={() => handleAuth('login')} style={{
+              padding: '1.25rem 3rem',
+              border: 'none',
+              borderRadius: '50px',
+              background: 'linear-gradient(135deg, var(--accent-orange), var(--accent-pink))',
+              color: 'var(--text-on-primary)',
+              fontWeight: '700',
+              fontSize: '1.125rem',
+              cursor: 'pointer',
+              boxShadow: 'var(--shadow-primary)',
+              transition: 'transform 0.2s'
+            }}>
+              Comenzar Ahora →
+            </button>
+          </Tooltip>
         </div>
       </section>
     </div>

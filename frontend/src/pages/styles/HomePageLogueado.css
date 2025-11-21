@@ -25,7 +25,7 @@ body {
 /* El contenedor interno (el "cuadro" central) se identifica con la clase generada
    "max-w-[1400px]" en el JSX. Forzamos que este hijo sea un cuadro blanco que flote
    sobre el fondo degradado. */
-.dashboard-container > .max-w-\[1400px\] {
+.dashboard-container[data-theme="light"] > .max-w-\[1400px\] {
   background: #ffffff;
   border-radius: 12px;
   padding: 1.5rem;
@@ -38,6 +38,7 @@ body {
 .dashboard-container[data-theme="light"] .chart-card,
 .dashboard-container[data-theme="light"] .stat-card,
 .dashboard-container[data-theme="light"] .habits-card,
+.dashboard-container[data-theme="light"] .habit-card,
 .dashboard-container[data-theme="light"] .action-card,
 .dashboard-container[data-theme="light"] .activity-card,
 .dashboard-container[data-theme="light"] .timer-card,
@@ -51,6 +52,19 @@ body {
   border-radius: 12px;
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
   border: 1px solid rgba(15, 23, 42, 0.04);
+}
+
+/* Fix: asegurar que las chart-card conserven el fondo de midnight
+   incluso si otras reglas (o el remount del componente) aplican
+   estilos por defecto. Usamos selector sobre `:root` para garantizar
+   que el tema global se respete al navegar entre vistas. */
+:root[data-theme="midnight"] .dashboard-container .chart-card,
+:root[data-theme="midnight"] .dashboard-container .chart-card .area-chart,
+:root[data-theme="midnight"] .dashboard-container .chart-card .pie-chart-container {
+  background: var(--bg-secondary) !important;
+  border: 1px solid rgba(255,255,255,0.14) !important;
+  box-shadow: 0 12px 42px rgba(2,6,23,0.62) !important;
+  color: var(--text-primary) !important;
 }
 
 /* Mantener hero/header con su propio gradiente pero dentro del cuadro blanco */
@@ -657,7 +671,7 @@ body {
 .habit-name { font-weight:700; color:var(--text-primary); }
 .habit-desc { font-size:0.85rem; color:var(--text-tertiary); }
 .habit-meta { margin-top:10px; display:flex; flex-direction:column; gap:8px; }
-.habit-progress { height:8px; background:var(--bg-accent); border-radius:999px; overflow:hidden; }
+.habit-progress { height:8px; background: #ffffff; border-radius:999px; overflow:hidden; transition: background-color 0.2s ease; }
 .habit-progress-fill { height:100%; border-radius:999px; }
 .habit-stats { font-size:0.8rem; color:var(--text-tertiary); text-align:right; }
 
@@ -765,12 +779,45 @@ body {
   opacity: 0.8;
 }
 
+/* small inline buttons used in habit cards */
+.btn-small {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15,23,42,0.06);
+  border: none;
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.btn-small:hover { opacity: 0.92; transform: translateY(-1px); }
+
 /* Action Cards */
 .action-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  /* Usar columnas responsivas: cada tarjeta ocupa al menos 260px y se distribuyen uniformemente.
+     Esto facilita mantener 3 tarjetas centradas con espacio uniforme entre ellas. */
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1.5rem; /* aumentar un poco el gap para separación visual más cómoda */
+  margin: 0 auto 1.5rem;
+  max-width: 1200px; /* limitar ancho para evitar que las tarjetas se estiren demasiado en pantallas muy anchas */
+  align-items: stretch;
+  justify-items: stretch;
+}
+
+.action-card.large {
+  min-height: 180px;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch; /* asegurar que el contenido se alinee y las tarjetas tengan la misma anchura interna */
+}
+
+/* Centrar los botones dentro de las tarjetas grandes para mejor presencia en light mode */
+.action-card.large .action-card-btn {
+  width: auto;
+  align-self: center;
+  min-width: 160px;
 }
 
 .action-card {
@@ -800,6 +847,63 @@ body {
 
 .action-card.green {
   background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+}
+
+/* Inputs inside colored action-cards: tint them with a subtle, card-related color so they
+   feel integrated but still readable and visually distinct from the card background. */
+.action-card input,
+.action-card .recordatorio-input,
+.action-card .action-input {
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.12);
+  color: #ffffff;
+  font-weight: 600;
+  outline: none;
+  transition: box-shadow 0.15s ease, transform 0.08s ease;
+}
+
+.action-card.purple input,
+.action-card.purple .recordatorio-input,
+.action-card.purple .action-input {
+  background: linear-gradient(90deg, rgba(124,58,237,0.14), rgba(124,58,237,0.10));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+.action-card.pink input,
+.action-card.pink .recordatorio-input,
+.action-card.pink .action-input {
+  background: linear-gradient(90deg, rgba(236,72,153,0.14), rgba(236,72,153,0.10));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+.action-card.blue input,
+.action-card.blue .recordatorio-input,
+.action-card.blue .action-input {
+  background: linear-gradient(90deg, rgba(59,130,246,0.12), rgba(59,130,246,0.08));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+.action-card.green input,
+.action-card.green .recordatorio-input,
+.action-card.green .action-input {
+  background: linear-gradient(90deg, rgba(16,185,129,0.12), rgba(16,185,129,0.08));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+.action-card input::placeholder,
+.action-card .recordatorio-input::placeholder,
+.action-card .action-input::placeholder {
+  color: rgba(255,255,255,0.8);
+  opacity: 0.9;
+}
+
+.action-card input:focus,
+.action-card .recordatorio-input:focus,
+.action-card .action-input:focus {
+  box-shadow: 0 6px 20px rgba(0,0,0,0.18), 0 0 0 4px rgba(255,255,255,0.03) inset;
+  transform: translateY(-1px);
 }
 
 .action-card-title {
@@ -837,20 +941,66 @@ body {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
-/* Activity Section */
-.activity-card {
-  background: white;
-  border-radius: 20px;
-  padding: 1.5rem;
-  border: 1px solid #F3F4F6;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+/* Botones que toman la paleta de su tarjeta pero siguen siendo distinguibles
+   Usamos un degradado afin al de la tarjeta y texto blanco para contraste.
+   Mantener también una versión sutil para el focus/hover. */
+.action-card.purple .action-card-btn {
+  background: linear-gradient(90deg,#7C3AED 0%, #6D28D9 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 8px 22px rgba(124,58,237,0.18);
 }
 
+.action-card.purple .action-card-btn:hover {
+  transform: translateY(-2px) scale(1.01);
+  box-shadow: 0 12px 36px rgba(124,58,237,0.22);
+}
+
+.action-card.pink .action-card-btn {
+  background: linear-gradient(90deg,#EC4899 0%, #DB2777 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 8px 22px rgba(236,72,153,0.16);
+}
+.action-card.pink .action-card-btn:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 12px 36px rgba(236,72,153,0.2); }
+
+.action-card.blue .action-card-btn {
+  background: linear-gradient(90deg,#2563EB 0%, #3B82F6 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 8px 22px rgba(59,130,246,0.14);
+}
+.action-card.blue .action-card-btn:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 12px 36px rgba(59,130,246,0.18); }
+
+.action-card.green .action-card-btn {
+  background: linear-gradient(90deg,#059669 0%, #10B981 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 8px 22px rgba(16,185,129,0.14);
+}
+.action-card.green .action-card-btn:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 12px 36px rgba(16,185,129,0.18); }
+
+/* Activity Section */
 .activity-header {
   display: flex;
   justify-content: space-between;
-  transform: translateX(4px);
+  align-items: center;
   margin-bottom: 1.25rem;
+}
+
+/* Contenedor principal de Actividad Reciente: borde más definido y algo más ancho
+   que las tarjetas de acción para destacar visualmente. Centrado y con padding. */
+.activity-card {
+  background: white;
+  border-radius: 16px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 6px 18px rgba(16,24,40,0.04);
+  border: 1px solid rgba(15,23,42,0.06); /* borde más visible y consistente con otras tarjetas */
+  max-width: 1260px; /* un poco más ancho que las action-cards (1200px) */
+  margin-left: auto;
+  margin-right: auto;
+}
 
 .activity-item.clickable {
   cursor: pointer;
@@ -861,7 +1011,7 @@ body {
   outline: none;
   outline-offset: 0;
 }
-}
+/* focus styles declared above */
 
 .view-all-btn {
   color: #9333EA;
@@ -977,14 +1127,6 @@ body {
 
 .action-btn.delete {
   background: linear-gradient(90deg,#FB7185,#F97316);
-
-@media (max-width: 768px) {
-  .action-btn {
-    padding: 4px 8px;
-    font-size: 0.75rem;
-    border-radius: 6px;
-  }
-}
   color: white;
 }
 

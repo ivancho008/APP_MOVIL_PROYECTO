@@ -23,8 +23,8 @@ export default function Topbar({ user, onAuthClick, onLogout }){
         <div className="nav-right">
           {!user ? (
             <div style={{ display:'flex', gap:8 }}>
-              <button onClick={() => onAuthClick && onAuthClick('login')} className="btn ghost">Iniciar sesión</button>
-              <button onClick={() => onAuthClick && onAuthClick('register')} className="btn primary">Registrarse</button>
+              <button onClick={() => onAuthClick && onAuthClick('login')} className="btn primary">Iniciar sesión</button>
+              <button onClick={() => onAuthClick && onAuthClick('register')} className="btn ghost">Registrarse</button>
             </div>
           ) : (
             <div style={{ position:'relative' }}>
@@ -39,7 +39,7 @@ export default function Topbar({ user, onAuthClick, onLogout }){
               {open && (
                 <div style={{ position:'absolute', right:0, marginTop:8, background:'#fff', borderRadius:8, boxShadow:'0 8px 30px rgba(2,6,23,0.12)', overflow:'hidden', minWidth:160 }}>
                   <Link to="/perfil" onClick={() => setOpen(false)} style={{ display:'block', padding:'10px 12px', textDecoration:'none', color:'#111827' }}>Mi Perfil</Link>
-                  <Link to="/config" onClick={() => setOpen(false)} style={{ display:'block', padding:'10px 12px', textDecoration:'none', color:'#111827' }}>Configuración</Link>
+                  <Link to="/perfil?tab=settings" onClick={() => setOpen(false)} style={{ display:'block', padding:'10px 12px', textDecoration:'none', color:'#111827' }}>Configuración</Link>
                   <button onClick={() => { setOpen(false); onLogout && onLogout(); }} style={{ display:'block', width:'100%', textAlign:'left', padding:'10px 12px', border:'none', background:'transparent', cursor:'pointer', color:'#ef4444' }}>Cerrar Sesión</button>
                 </div>
               )}

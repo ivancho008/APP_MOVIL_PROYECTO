@@ -10,13 +10,12 @@ from app.models import db
 from app.config import Config
 
 # Configuración para conectar sin seleccionar base de datos
-# Ahora soporta variables de entorno para facilitar ejecución local/CI.
-# Valores por defecto conservan el comportamiento previo (puerto 3306 por defecto).
-HOST = os.environ.get('DB_HOST', 'localhost')
-PORT = int(os.environ.get('DB_PORT', 3306))
-USER = os.environ.get('DB_USER', 'root')
-PASSWORD = os.environ.get('DB_PASSWORD', '')
-DATABASE = os.environ.get('DB_NAME', 'synapse_db')
+# Cambien estos valores según su configuración local
+HOST = 'localhost'
+PORT = 3307
+USER = 'root'
+PASSWORD = 'koal'
+DATABASE = 'synapse_db'
 
 def create_database():
     # Conectar al servidor MariaDB sin seleccionar base de datos
